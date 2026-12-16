@@ -14,6 +14,190 @@ RooieDirk Deviation_pi Releases]
 https://www.cruisersforum.com/forums/f134/compass-deviation-plugin-future-requests-187912.html[Cruiser's
 Forum - Compass Deviation Thread]
 
+== User Guide
+
+=== 1. What and Why
+
+The iron, engine and wiring of a boat pull its compass aside. This error is
+the *deviation*. It changes with the heading of the boat.
+
+The plugin compares true bearings with compass bearings, and makes a
+deviation table and curve for all headings. With an electronic compass it can
+also send a true heading. It does not adjust the compass.
+
+For the variation, keep the _WMM_ plugin enabled. For the variation and for
+sun bearings, OpenCPN needs a GPS position.
+
+=== 2. Make a deviation table
+
+. Click the Deviation button in the toolbar, and enter a ship name and a
+compass name.
++
+image::guide-names.png[Ship and compass names,639]
+. Steady the boat on a heading, click *Add*, and choose a method:
++
+image::guide-bearing-form.png[Enter a bearing,496]
++
+Bearing::: Take a bearing of a mark, and type its true bearing from the chart.
+Sun bearing::: Take a bearing of the sun. Its true bearing is calculated.
+Sun bearing shadowline::: Read the direction of the shadow of the compass pin.
+The true bearing of the shadow is calculated.
+Bearing from Route::: Point the bow straight at the active waypoint. The true
+bearing comes from the route. This method is only listed while a route is
+active.
+. Repeat this for *8 headings, one every 45 degrees*.
++
+image::guide-bearing-list.png[List of bearings,822]
+. Click *Show* for the table. The circles are your bearings, the line is the
+calculated curve. Check any circle that is far from the line. Clear its tick
+in the list to leave it out.
++
+image::guide-table.png[Deviation table,852]
+
+With fewer than 6 bearings the table shows a warning: do not use it.
+
+[WARNING]
+====
+*Water current and wind* push the boat sideways. With _Bearing from Route_,
+point the bow straight at the waypoint. Do not steer to stay on the route line:
+the angle into the current is then recorded as deviation. With a cross-current
+of 1 knot at 6 knots, that is an error of almost 10 degrees. In current or
+strong wind, take a bearing of a mark or the sun instead. Do not use the GPS
+course (COG) as the heading.
+
+*Electric current* near the compass changes the deviation. Switch on the
+equipment that you normally use under way, and keep phones, tools and
+loudspeakers away from the compass. Check if the compass moves when you switch
+the lights, instruments, autopilot or engine on and off. If it does, the table
+is only valid for the situation in which you made it.
+====
+
+=== 3. How the deviation is calculated
+
+----
+Deviation = True Bearing - Variation - Compass Bearing
+----
+
+The result is converted to a value between -180 and +180 degrees.
+
+Example: true bearing 98.3, variation 2.8 east, compass bearing 92.5.
+
+----
+Deviation = 98.3 - 2.8 - 92.5 = +3.0 degrees (east)
+----
+
+Compass Course (CC):: The direction in which the boat is heading, read from
+the compass.
+Compass Bearing:: The direction of a mark or the sun, read from the same
+compass at the same moment.
+Righthand bearing:: The angle to the mark, clockwise from the bow. The plugin
+adds the compass course to get the compass bearing.
+True Bearing:: The real direction of the mark, from true north.
+Variation:: The angle between true and magnetic north at your position. East
+is positive, west is negative.
+Deviation:: The compass error caused by the boat. East is positive, west is
+negative.
+
+IMPORTANT: Compass course is the direction of the _boat_, compass bearing is
+the direction of the _mark_. They are only equal when the bow points
+straight at the mark.
+
+The plugin then finds the curve that fits all ticked bearings best (least
+squares):
+
+----
+Dev = A + B.sin(CC) + C.cos(CC) + D.sin(2.CC) + E.cos(2.CC)
+----
+
+A is the same on every heading. B is largest on east and west, C on north and
+south, D on the headings halfway between those, and E on all four.
+
+One wrong bearing therefore changes the whole table. Five bearings is the
+minimum in theory; use at least 8, spread around the compass.
+
+=== 4. Values and options
+
+[cols="2,2,4",options="header"]
+|===
+|Value |Range |Filled in automatically, for a new bearing
+|Date/Time | |Yes, from the computer clock or GPS
+|Compass Course |0 to 360 |From an electronic compass that sends HDG
+|Compass or Righthand bearing |0 to 360 |Only with _Bearing from Route_
+|True Bearing |0 to 360 |With the sun methods and _Bearing from Route_
+|Variation |-180 to 180 |Yes, from the WMM plugin or OpenCPN
+|Deviation |-180 to 180 |Always calculated, can not be typed
+|===
+
+Numbers have one decimal and may not be left empty. Above 30 degrees of
+deviation, the plugin asks you to check the bearing. Course and time stop
+changing when you type a number.
+
+Use another ship or compass:: Choose it above the list of bearings. The
+present bearings are saved first.
+Add, rename or delete:: Click the *Ship/Compass...* button. To add one, type
+a new name and click *OK*. Rename and delete are done at once; *Cancel* does not undo
+them.
+Use to send NMEA true north:: Sends the sentence HDT, for an electronic
+compass that sends HDG. Switch it on only when the table is complete:
++
+----
+True heading = compass heading + Variation + Deviation from the curve
+----
+
+=== 5. FAQ
+
+Will this plugin help determine the deviation, or is it just for making the corrections? Will the compass indications include deviation with the assumption we are using a magnetic compass rather than a GPS compass?::
+* The plan is both. For a regular compass it will help to make a
+deviation table on paper. (in theory taking as less as 5 bearings should
+be enough) And for an electronic (nmea) compass it can, in cooperation
+with the variation PI, correct the magnetic course up to a true course.
+* Mind you, an electronic compass with auto compensation doesn't mean that
+the deviation is zero. It has, just as an ordinary compass has, a
+remaining deviation after compensation.
+* Need to be a little careful here or one could get a false sense of
+accuracy. Only 5 compass errors will not allow a deviation table to be
+made. We need the vessel to be heading on all the cardinal points,
+North, South, East and West. And also the inter-cardinals, NE, SE, SW,
+NW, as a minimum, taking the deviation on each heading. Recording the
+deviation on courses within about 5 degrees of each of those headings
+will not affect the result too much. So perhaps build up the information
+but not allow the table to be made until the minimum number of readings
+have been taken.
+* A useful addition could be the production of a Table of Coefficients.
+If you see an 'A' coefficient this would indicate a lubber line not
+aligned with the fore and aft line of the boat.
+* Agreed, 5 is the theoretic mathematical minimum., but for praxis the
+more the better and at least in every quadrant. I do show the
+coefficients. (see last picture) I believe it is a good idea to show
+additional curves for each bearing with an offset of +-1 degree error.
+That should give a nice idea of the accuracy of the result.
+
+Wouldn't a cellphone be useful to calibrate a compass? Their Compass often requires calibration by twisting in 3 directions?::
+* A cellphone will be of no help. Compass deviation is caused by the
+vessels own magnetism.
+* By compensating you try to add a few magnets that will be just as
+strong but in opposite direction then the ships magnetism. The ships
+magnetism influence will be different for each place onboard. This means
+if you have a movable compass you cant compensate it.
+
+What I try to do is allow to take bearings to a known point (is known
+bearing), and so find the misreading of the compass. The misreading is
+deviation + variation
+
+* For a known bearing you could choose from a leading line(lights), a
+fixed point or a bearing of the sun.
+* George Winthur our compass adjuster uses an electric gyroscope to
+adjust our Ritche magnetic compass by comparisons. He got it close
+enough to call it zero deviation but we've removed an alu housing for
+old radar around the pedestal so it must be checked.
+* Furthermore, while deviation can be reduced by 'correction' as
+Rooiedirk describes, it cannot be completed eliminated. Maybe it can be
+-0- on one or a few headings, but there will be some residual deviation
+on other headings. Thus a deviation table for each compass that is used
+for navigation or piloting is required. Being careful with stowage can
+help reduce deviation and random changes in deviation, e.g. don't stow
+tinned foods near the fluxgate compass.
+
 == Goals
 
 link:{attachmentsdir}/deviation-compass.doc[Draft Functional Specifications by Ozwingle (MS-word)] 
@@ -129,104 +313,7 @@ it is possible to merge with the variation plugin. Then it would be a
 standard addon for OpenCPN and the core code setting for
 magnetic-readings could be changed in compass-readings.
 
-== Requirements
-
-== Documentation
-
-image:deviation-1.png[]
-
-First Menu, Enter Ship and Compass Name
-
-image:deviation-2.png[]
-
-Enter Compass Bearing and True Bearing
-
-image:deviation-3.png[]
-
-Calculation of Deviation Table and Graph
-
-== User Guide
-
-=== 1. What and Why
-
-A. What does the pi do B. Why can the pi be useful
-
-=== 2. Install
-
-A. Where to get the pi B. How to install the pi
-
-=== 3. Standard actions
-
-What are basic (standard) actions you have to do to make the pi work
-Example: “how to set up a Watchdog Alarm”.
-
-=== 4. Options
-
-What options are there after performing the standard actions Examples:
-1. Choice for a specific type of Watchdog Alarm (anchor, boundary,
-speed, course, deadman, NMEA etc.) 2. Choice for a specific type of
-alarm-signal (pop-up message, sound, command) 3. Setting various
-parameters (range in meters, degrees, time in seconds or minutes, speed
-etc.)
-
-=== 5. FAQ
-
-Will this plugin help determine the deviation, or is it just for making
-the corrections? Will the compass indications include deviation with the
-assumption we are using a magnetic compass rather than a GPS compass?::
-* The plan is both. For a regular compass it will help to make a
-deviation table on paper. (in theory taking as less as 5 bearings should
-be enough) And for an electronic (nmea) compass it can, in cooperation
-with the variation PI, correct the magnetic course up to a true course.
-* Mind you, an electronic compass with auto compensation doesn't mean that
-the deviation is zero. It has, just as an ordinary compass has, a
-remaining deviation after compensation.
-* Need to be a little careful here or one could get a false sense of
-accuracy. Only 5 compass errors will not allow a deviation table to be
-made. We need the vessel to be heading on all the cardinal points,
-North, South, East and West. And also the inter-cardinals, NE, SE, SW,
-NW, as a minimum, taking the deviation on each heading. Recording the
-deviation on courses within about 5 degrees of each of those headings
-will not affect the result too much. So perhaps build up the information
-but not allow the table to be made until the minimum number of readings
-have been taken.
-* A useful addition could be the production of a Table of Coefficients.
-If you see an 'A' coefficient this would indicate a lubber line not
-aligned with the fore and aft line of the boat.
-* Agreed, 5 is the theoretic mathematical minimum., but for praxis the
-more the better and at least in every quadrant. I do show the
-coefficients. (see last picture) I believe it is a good idea to show
-additional curves for each bearing with an offset of +-1 degree error.
-That should give a nice idea of the accuracy of the result.
-
-Wouldn't a cellphone be useful to calibrate a compass? Their Compass
-often requires calibration by twisting in 3 directions?::
-* A cellphone will be of no help. Compass deviation is caused by the
-vessels own magnetism.
-* By compensating you try to add a few magnets that will be just as
-strong but in opposite direction then the ships magnetism. The ships
-magnetism influence will be different for each place onboard. This means
-if you have a movable compass you cant compensate it.
-
-What I try to do is allow to take bearings to a known point (is known
-bearing), and so find the misreading of the compass. The misreading is
-
-deviation + variation
-* For a known bearing you could choose from a leading line(lights), a
-fixed point or a bearing of the sun.
-* George Winthur our compass adjuster uses an electric gyroscope to
-adjust our Ritche magnetic compass by comparisons. He got it close
-enough to call it zero deviation but we've removed an alu housing for
-old radar around the pedestal so it must be checked.
-* Furthermore, while deviation can be reduced by 'correction' as
-Rooiedirk describes, it cannot be completed eliminated. Maybe it can be
--0- on one or a few headings, but there will be some residual deviation
-on other headings. Thus a deviation table for each compass that is used
-for navigation or piloting is required. Being careful with stowage can
-help reduce deviation and random changes in deviation, e.g. don't stow
-tinned foods near the fluxgate compass.
-
-== 6. Resources & Sources
+== Resources & Sources
 
 http://www.capecompass.com/analysis_explained.php[Cape Compass:Compass
 Deviation Analysis Explained] +
