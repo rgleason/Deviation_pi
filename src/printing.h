@@ -81,54 +81,6 @@
 bool PrintOnInit() ;
 int PrintOnExit();
 
-class MyCanvas;
-
-// Define a new canvas and frame
-class MyFrame: public wxFrame
-{
-public:
-    MyFrame(wxFrame *frame, const wxString& title, const wxPoint& pos, const wxSize& size);
-
-    void OnAngleUp(wxCommandEvent& event);
-    void OnAngleDown(wxCommandEvent& event);
-
-    void OnPrint(wxCommandEvent& event);
-    void OnPrintPreview(wxCommandEvent& event);
-    void OnPageSetup(wxCommandEvent& event);
-#if wxUSE_POSTSCRIPT
-    void OnPrintPS(wxCommandEvent& event);
-    void OnPrintPreviewPS(wxCommandEvent& event);
-    void OnPageSetupPS(wxCommandEvent& event);
-#endif
-#ifdef __WXMAC__
-    void OnPageMargins(wxCommandEvent& event);
-#endif
-
-    void OnPreviewFrameModalityKind(wxCommandEvent& event);
-
-    void OnExit(wxCommandEvent& event);
-    void OnPrintAbout(wxCommandEvent& event);
-
-private:
-    MyCanvas* m_canvas;
-    wxPreviewFrameModalityKind m_previewModality;
-
-    wxDECLARE_EVENT_TABLE();
-};
-
-// Define a new white canvas
-class MyCanvas: public wxScrolledWindow
-{
-public:
-    MyCanvas(wxFrame *frame, const wxPoint& pos, const wxSize& size, long style = wxRETAINED);
-
-    //void OnPaint(wxPaintEvent& evt);
-    virtual void OnDraw(wxDC& dc);// wxOVERRIDE;
-
-private:
-    wxDECLARE_EVENT_TABLE();
-};
-
 // Defines a new printout class to print our document
 class MyPrintout: public wxPrintout
 {
@@ -152,24 +104,4 @@ private:
 };
 
 
-// constants:
-enum
-{
-    WXPRINT_PAGE_SETUP = 103,
-
-    WXPRINT_PRINT_PS,
-    WXPRINT_PAGE_SETUP_PS,
-    WXPRINT_PREVIEW_PS,
-
-    WXPRINT_ANGLEUP,
-    WXPRINT_ANGLEDOWN,
-
-#ifdef __WXMAC__
-    WXPRINT_PAGE_MARGINS,
-#endif
-
-    WXPRINT_FRAME_MODAL_APP,
-    WXPRINT_FRAME_MODAL_WIN,
-    WXPRINT_FRAME_MODAL_NON
-};
 #endif //PRINTING_H

@@ -6,9 +6,9 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: deviation_pi 0.1.9.0\n"
+"Project-Id-Version: deviation_pi 0.1.70.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2023-09-16 14:52+0200\n"
+"POT-Creation-Date: 2026-12-15 19:25-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,14 +17,67 @@ msgstr ""
 "Content-Type: text/plain; charset=CHARSET\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/SharedStuff.cpp:161 src/deviation_pi.cpp:636
+#: src/SharedStuff.cpp:179 src/deviation_pi.cpp:655
 msgid ""
 "Compass\n"
 "Course"
 msgstr ""
 
-#: src/SharedStuff.cpp:162 src/bearingdlg.cpp:122 src/deviation_pi.cpp:172
+#: src/SharedStuff.cpp:180 src/bearingdlg.cpp:185 src/deviation_pi.cpp:176
 msgid "Deviation"
+msgstr ""
+
+#: src/SharedStuff.cpp:268
+msgid "Date:"
+msgstr ""
+
+#: src/SharedStuff.cpp:269
+msgid "Signature:.............................."
+msgstr ""
+
+#: src/SharedStuff.cpp:276
+msgid "Deviation terms according formula:"
+msgstr ""
+
+#: src/SharedStuff.cpp:278
+msgid "where:"
+msgstr ""
+
+#: src/SharedStuff.cpp:279
+msgid "CC = Compass Course"
+msgstr ""
+
+#: src/SharedStuff.cpp:280
+#, c-format
+msgid "A = %3f (fixed alignment error)"
+msgstr ""
+
+#: src/SharedStuff.cpp:281
+#, c-format
+msgid "B = %3f (abeam fixed magnetic error)"
+msgstr ""
+
+#: src/SharedStuff.cpp:282
+#, c-format
+msgid "C = %3f (fore and aft fixed magnetic error)"
+msgstr ""
+
+#: src/SharedStuff.cpp:283
+#, c-format
+msgid "D = %3f (abeam induced magnetic error)"
+msgstr ""
+
+#: src/SharedStuff.cpp:284
+#, c-format
+msgid "E = %3f (fore and aft induced magnetic error)"
+msgstr ""
+
+#: src/SharedStuff.cpp:297
+msgid ""
+"You don't have enough\n"
+" bearings entered \n"
+"Consider this output as \n"
+"NOT valid"
 msgstr ""
 
 #: src/SharedStuff.h:54
@@ -39,150 +92,255 @@ msgstr ""
 msgid "Steaming into leading line"
 msgstr ""
 
-#: src/SharedStuff.h:57 src/bearingdlg.cpp:71
+#: src/SharedStuff.h:57 src/bearingdlg.cpp:123
 msgid "Sun bearing"
 msgstr ""
 
-#: src/SharedStuff.h:58 src/bearingdlg.cpp:72
+#: src/SharedStuff.h:58 src/bearingdlg.cpp:124
 msgid "Sun bearing shadowline"
 msgstr ""
 
-#: src/bearingdlg.cpp:68
-msgid "Methode"
-msgstr ""
-
-#: src/bearingdlg.cpp:70
+#: src/bearingdlg.cpp:118 src/bearingdlg.cpp:122
 msgid "Bearing"
 msgstr ""
 
-#: src/bearingdlg.cpp:82 src/deviation_pi.cpp:636
+#: src/bearingdlg.cpp:120
+msgid "Methode"
+msgstr ""
+
+#: src/bearingdlg.cpp:145 src/deviation_pi.cpp:655
 msgid "Date/Time"
 msgstr ""
 
-#: src/bearingdlg.cpp:89
+#: src/bearingdlg.cpp:152
 msgid "Compass bearing"
 msgstr ""
 
-#: src/bearingdlg.cpp:90
+#: src/bearingdlg.cpp:153
 msgid "Righthand bearing"
 msgstr ""
 
-#: src/bearingdlg.cpp:95
+#: src/bearingdlg.cpp:158 src/bearingdlg.cpp:421
 msgid "Compass Course"
 msgstr ""
 
-#: src/bearingdlg.cpp:114
+#: src/bearingdlg.cpp:177 src/bearingdlg.cpp:421
 msgid "Variation"
 msgstr ""
 
-#: src/bearingdlg.cpp:139
+#: src/bearingdlg.cpp:201 src/bearingdlg.cpp:421
 msgid "True Bearing"
 msgstr ""
 
-#: src/bearingdlg.cpp:142
+#: src/bearingdlg.cpp:204
 msgid "Remarks"
 msgstr ""
 
-#: src/bearingdlg.cpp:145
-msgid "Text"
+#: src/bearingdlg.cpp:287
+msgid ""
+"Take a bearing of the sun with the compass. Its true bearing is calculated "
+"from your position and the time."
 msgstr ""
 
-#: src/bearingdlg.cpp:227
+#: src/bearingdlg.cpp:289
+msgid ""
+"Read the direction of the shadow of the compass pin. The true bearing of the "
+"shadow is calculated from your position and the time."
+msgstr ""
+
+#: src/bearingdlg.cpp:291
+msgid ""
+"Point the bow straight at the waypoint, also in current or wind. The true "
+"bearing to it comes from the active route."
+msgstr ""
+
+#: src/bearingdlg.cpp:293
+msgid ""
+"Take a bearing of a mark with the compass, and enter the true bearing of that "
+"mark from the chart."
+msgstr ""
+
+#: src/bearingdlg.cpp:401
+#, c-format
+msgid "A deviation of %s degrees is very large. Please check:"
+msgstr ""
+
+#: src/bearingdlg.cpp:402
+msgid "True Bearing: the real direction of the mark, from the chart or the sun"
+msgstr ""
+
+#: src/bearingdlg.cpp:403
+msgid "Compass bearing: the direction of the same mark, read from the compass"
+msgstr ""
+
+#: src/bearingdlg.cpp:404
+msgid "Variation: negative if it is west"
+msgstr ""
+
+#: src/bearingdlg.cpp:405
+msgid "Do you want to keep this bearing?"
+msgstr ""
+
+#: src/bearingdlg.cpp:414
 msgid "Error Values entered are not valid"
 msgstr ""
 
-#: src/bearingdlg.cpp:364
-msgid "error"
+#: src/bearingdlg.cpp:432
+msgid "Please fill in:"
 msgstr ""
 
-#: src/bearingdlg.cpp:377
+#: src/bearingdlg.cpp:476 src/bearingdlg.cpp:611
 msgid "Bearing from Route"
 msgstr ""
 
-#: src/deviation_pi.cpp:304
-msgid "test"
+#: src/deviation_pi.cpp:608
+msgid "Ship/Compass..."
 msgstr ""
 
-#: src/deviation_pi.cpp:600
+#: src/deviation_pi.cpp:611 src/preferencedlg.cpp:52
+msgid "Ship name"
+msgstr ""
+
+#: src/deviation_pi.cpp:613 src/preferencedlg.cpp:58
+msgid "Compass name"
+msgstr ""
+
+#: src/deviation_pi.cpp:621
 msgid "Add"
 msgstr ""
 
-#: src/deviation_pi.cpp:602
+#: src/deviation_pi.cpp:623
 msgid "Delete"
 msgstr ""
 
-#: src/deviation_pi.cpp:605
+#: src/deviation_pi.cpp:626
 msgid "Edit"
 msgstr ""
 
-#: src/deviation_pi.cpp:608
+#: src/deviation_pi.cpp:629
 msgid "Show"
 msgstr ""
 
-#: src/deviation_pi.cpp:611
+#: src/deviation_pi.cpp:632
 msgid "Cancel"
 msgstr ""
 
-#: src/deviation_pi.cpp:614
+#: src/deviation_pi.cpp:635
 msgid "OK"
 msgstr ""
 
-#: src/deviation_pi.cpp:636
+#: src/deviation_pi.cpp:655
 msgid ""
 "Compass\n"
 "Bearing"
 msgstr ""
 
-#: src/deviation_pi.cpp:636
+#: src/deviation_pi.cpp:655
 msgid "Dev."
 msgstr ""
 
-#: src/deviation_pi.cpp:636
+#: src/deviation_pi.cpp:655
 msgid ""
 "Do\n"
 "use"
 msgstr ""
 
-#: src/deviation_pi.cpp:636
+#: src/deviation_pi.cpp:655
 msgid ""
 "True\n"
 "Bearing"
 msgstr ""
 
-#: src/deviation_pi.cpp:636
+#: src/deviation_pi.cpp:655
 msgid "Var."
 msgstr ""
 
-#: src/deviation_pi.cpp:946
+#: src/deviation_pi.cpp:797 src/preferencedlg.cpp:313
+msgid ""
+"The present bearings could not be saved, so the ship and compass were not "
+"changed."
+msgstr ""
+
+#: src/deviation_pi.cpp:1059
 msgid "Deviation Table"
 msgstr ""
 
-#: src/deviation_pi.cpp:955
+#: src/deviation_pi.cpp:1076
 msgid "Close"
 msgstr ""
 
-#: src/deviation_pi.cpp:956
+#: src/deviation_pi.cpp:1077
 msgid "Print"
 msgstr ""
 
-#: src/deviation_pi.cpp:957
+#: src/deviation_pi.cpp:1078
 msgid "Print Preview"
 msgstr ""
 
-#: src/deviation_pi.cpp:990
+#: src/deviation_pi.cpp:1117 src/deviation_pi.cpp:1143
 msgid ""
 "There was a problem printing. Perhaps your current printer is not set "
 "correctly?"
 msgstr ""
 
-#: src/deviation_pi.cpp:994
+#: src/deviation_pi.cpp:1121
 msgid "You canceled printing"
 msgstr ""
 
-#: src/deviation_pi.cpp:1014
+#: src/deviation_pi.cpp:1147
 msgid "Compass Deviation Table Print Preview"
 msgstr ""
 
-#: src/preferencedlg.cpp:47
+#: src/preferencedlg.cpp:49
 msgid "Deviation Preference Dialog"
+msgstr ""
+
+#: src/preferencedlg.cpp:68
+msgid "Use to send NMEA true north"
+msgstr ""
+
+#: src/preferencedlg.cpp:71
+msgid "Show in toolbar"
+msgstr ""
+
+#: src/preferencedlg.cpp:74 src/preferencedlg.cpp:76
+msgid "Rename..."
+msgstr ""
+
+#: src/preferencedlg.cpp:75 src/preferencedlg.cpp:77
+msgid "Delete..."
+msgstr ""
+
+#: src/preferencedlg.cpp:198
+msgid "New name for this compass:"
+msgstr ""
+
+#: src/preferencedlg.cpp:198
+msgid "New name for this ship:"
+msgstr ""
+
+#: src/preferencedlg.cpp:205
+msgid "This name is already in use."
+msgstr ""
+
+#: src/preferencedlg.cpp:232
+#, c-format
+msgid "Delete ship %s with all its compasses (%d) and their bearings?"
+msgstr ""
+
+#: src/preferencedlg.cpp:244
+#, c-format
+msgid "Delete compass %s of ship %s with all its bearings (%d)?"
+msgstr ""
+
+#: src/preferencedlg.cpp:247
+msgid "This can not be undone."
+msgstr ""
+
+#: src/preferencedlg.cpp:308
+msgid "Please enter a ship name and a compass name."
+msgstr ""
+
+#: src/readwritexml.cpp:203
+msgid "The deviation data could not be saved."
 msgstr ""

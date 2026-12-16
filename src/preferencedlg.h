@@ -69,8 +69,28 @@ class PreferenceDlg: public wxDialog
 		void OnShipsnameBoxTextUpdated(wxCommandEvent& event);
         void OnCompassnameBoxTextUpdated(wxCommandEvent& event);
         void GetListOfAvailableShips();
-        void GetListOfAvailableCompasses();
-        void OnCheckBoxTextUpdated(wxCommandEvent& event);
+        void GetListOfAvailableCompasses(const wxString& shipsname);
+        void ShowStoredOptions();
+        void OnNameTyped(wxCommandEvent& event);
+        void ShipChosen();
+        void CompassChosen();
+        void ShowCompasses(const wxString& ship, wxString compass);
+        void OnRenameShip(wxCommandEvent& event);
+        void OnDeleteShip(wxCommandEvent& event);
+        void OnRenameCompass(wxCommandEvent& event);
+        void OnDeleteCompass(wxCommandEvent& event);
+        void RenameStored(const wxString& ship, const wxString& compass);
+        void DeleteStored(const wxString& ship, const wxString& compass);
+        void ShowNames(const wxString& ship, const wxString& compass);
+        void UpdateButtons();
+        size_t CompassCount(const wxString& shipsname);
+        wxButton* AddButton(wxGridBagSizer* sizer, int row, int col, const wxString& label, wxObjectEventFunction handler);
+
+        wxButton* RenameShipBtn;
+        wxButton* DeleteShipBtn;
+        wxButton* RenameCompassBtn;
+        wxButton* DeleteCompassBtn;
+        wxString ListedShip; // the ship that CompasArrayStr belongs to
         void OnOKBtnClick(wxCommandEvent& event);
 		//*)
 

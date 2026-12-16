@@ -40,28 +40,37 @@ class ReadWriteXML : public wxObject
 public:
     ReadWriteXML(compass_data* Data);
     ~ReadWriteXML();
-    void WriteBearings(std::vector<Meassurement*> Ms);
-    void WriteBearing(Meassurement* M);
+    bool WriteBearings(const std::vector<Meassurement*> &Ms);
     void ReadBearings(std::vector<Meassurement*> &Ms);
-    void ReadBearing(Meassurement* &M, TiXmlElement* pNode);
 
-    void DeleteAllBearingNodes();
-    
     wxArrayString GetShipsList();
     wxArrayString GetCompassList();
-    bool NeedsSaving;
-   //wxXmlDocument xmlDoc;
-   TiXmlDocument doc;
-   wxString FileName;
-   wxString ShipsName;
-   wxString CompassName;
-   TiXmlElement* p_rootnode;
-   TiXmlNode* p_shipnode;
-   TiXmlNode* p_compassnode;
-    bool WriteNeeded;
+
+    // These change the file at once. An empty compass name means the whole ship.
+    bool Rename(const wxString& ship, const wxString& compass, const wxString& newname);
+    bool Delete(const wxString& ship, const wxString& compass);
+
+private:
+    void WriteBearing(const Meassurement* M);
+    void ReadBearing(Meassurement* M, const TiXmlElement* pNode);
+    bool Save();
+    TiXmlElement* FindStored(const wxString& ship, const wxString& compass);
+    static TiXmlElement* Find(TiXmlElement* parent, const char* element,
+                              const char* attribute, const wxString& name);
+    TiXmlElement* FindOrAdd(TiXmlElement* parent, const char* element,
+                            const char* attribute, const wxString& name);
+
+    TiXmlDocument doc;
+    TiXmlElement* p_rootnode;
+    TiXmlElement* p_shipnode;
+    TiXmlElement* p_compassnode;
     compass_data* data;
+    bool m_canSave;
 };
 
 void ReadObjectsFromXML(compass_data* Data);
 void WriteObjectsToXML(compass_data* Data );
+// Save the current compass and continue with another one.
+// Returns false, and changes nothing, if the current one could not be saved.
+bool SelectCompass(compass_data* Data, const wxString& shipsname, const wxString& compassname);
 #endif // READWRITEXML_H

@@ -56,7 +56,7 @@ class BearingDlg: public wxDialog
 {
 	public:
 
-		BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id=wxID_ANY,const wxPoint& pos=wxDefaultPosition,const wxSize& size=wxDefaultSize,   bool fullsize=true);
+		BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id=wxID_ANY,const wxPoint& pos=wxDefaultPosition,const wxSize& size=wxDefaultSize,   bool liveUpdates=true);
 		virtual ~BearingDlg();
 
 		//(*Declarations(BearingDlg)
@@ -131,13 +131,30 @@ class BearingDlg: public wxDialog
         void OnTextCtrlEnter(wxCommandEvent& event);
         //void OnChoiceCtrlEnter(wxCommandEvent& event);
         void OnOKBtnClick(wxCommandEvent& event);
+        void OnNumberEdited(wxCommandEvent& event);
         virtual bool Show(bool show = true);
+        virtual bool TransferDataToWindow();
         
         void CopyMessObjToDlg();    
         void CopyDlgToMessObj();
         
         Meassurement* localMesData;
         bool UpdateFlag;
+        bool LiveUpdates;       // a new bearing: fill in what is known
+        bool VariationEdited;   // typed by the user: do not replace it
+        bool TrueBearingEdited;
+        bool CompassBearingEdited;
+        bool SettingTime;
+        wxStaticText* HintText;
+        wxString HintFor(int methode);
+        void ShowHint();
+        bool IsRouteMethode();
+        void FillCompassBearing();
+        void SetVariation(double variation);
+        bool CheckInput();
+        void UpdateDeviation();
+        double CompassBearingFrom(double bearing, double course);
+        static double DeviationFrom(double truebearing, double compassbearing, double variation);
         int GPS_UpdateTime;
         
         void GetMessageVariation(double lat, double lon);

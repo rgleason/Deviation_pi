@@ -63,6 +63,8 @@ class compass_data : public wxObject //typedef struct
 public:
     compass_data(wxString sname, wxString cname);
     ~compass_data();
+    bool HasName() const { return !shipsname.IsEmpty() && !compassname.IsEmpty(); }
+    void Clear(); // remove the bearings and their results, keep the names
     double getDeviation( double heading);
     wxString filename;
     wxString shipsname;

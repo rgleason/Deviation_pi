@@ -18,6 +18,8 @@
  */
 
 #include "SharedStuff.h"
+#include <math.h>
+#include <utility>
 #include "readwritexml.h"
 #include "icons.h"
 
@@ -44,6 +46,15 @@ compass_data::compass_data(wxString sname, wxString cname)
 {
     shipsname = sname;
     compassname = cname;
+    needsaving = false;
+    Clear();
+}
+
+void compass_data::Clear()
+{
+    for (size_t i = 0; i < vec.size(); i++)
+        delete vec[i];
+    vec.clear();
     SendNMEA = false;
     ShowToolbarBtn = true;
     A=0.0;
@@ -54,7 +65,10 @@ compass_data::compass_data(wxString sname, wxString cname)
 }
 
 compass_data::~compass_data()
-{}
+{
+    Clear();
+}
+
 double compass_data::getDeviation( double heading)
 {
     double RadCC, dRadCC , Dev;
@@ -145,8 +159,12 @@ void DoRender(wxDC &dc, compass_data* Data )
     int LeftPageWidth = RightLeftPage - LeftLeftPage;
     dc.SetFont(*wxNORMAL_FONT);
     wxFont stdFont= dc.GetFont();
-    while ( stdFont.GetPixelSize().y > 15 )
+    // Fit the text to the line spacing, whatever the DPI of this dc is.
+    while ( dc.GetCharHeight() > 18 && stdFont.GetPointSize() > 1 )
+    {
         stdFont.SetPointSize( stdFont.GetPointSize() - 1 );
+        dc.SetFont(stdFont);
+    }
     
     wxFont stdFontSm= stdFont;
     stdFontSm.MakeSmaller();
@@ -189,15 +207,16 @@ void DoRender(wxDC &dc, compass_data* Data )
     double  pixel_Deg=0.0;
     double ScaleSteps[] = {0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100, 200};
     double bestScaleStep;
-    if (( DevMax != DevMin )|| (Data->vec.size() < 2)) //is there some data available to draw
-    {    
+    if ( DevMax - DevMin < 0.1 ) // no or (almost) no deviation, still draw a scale
+        DevMax = DevMin + 1.0;
+    {
+        const int lastStep = sizeof(ScaleSteps)/sizeof(ScaleSteps[0]) - 1;
         int i=0;
-        while (ScaleSteps[i] < (DevMax - DevMin)/10) // for 10 scalesteps
-            i++; //todo prevent overrun
-        bestScaleStep = ScaleSteps[i];    
-        
+        while (i < lastStep && ScaleSteps[i] < (DevMax - DevMin)/10) // for 10 scalesteps
+            i++;
+        bestScaleStep = ScaleSteps[i];
+
         pixel_Deg = 200/(DevMax - DevMin);
-        int ScaleStepPix = (int)(pixel_Deg / bestScaleStep);      
         
         pixel_zero = 200 - (int)( DevMin*pixel_Deg );    
         dc.DrawLine(wxPoint(200,95), wxPoint(400,95)); //Topline
@@ -211,8 +230,8 @@ void DoRender(wxDC &dc, compass_data* Data )
     
         }
 
-        int scale_min = (int) DevMin / bestScaleStep;
-        int scale_max = (int) DevMax / bestScaleStep;
+        int scale_min = (int) ceil(DevMin / bestScaleStep - 0.001);
+        int scale_max = (int) floor(DevMax / bestScaleStep + 0.001);
         for(int c=scale_min;c<=scale_max; c++) //draw scale points
         {
             dc.DrawLine(wxPoint(c * bestScaleStep * pixel_Deg +pixel_zero,93), wxPoint(c * bestScaleStep * pixel_Deg +pixel_zero,95));
@@ -246,95 +265,94 @@ void DoRender(wxDC &dc, compass_data* Data )
     }
     //draw signature
     dc.DrawBitmap(*_img_logoOpenCPN, wxPoint(300, 490));
-    dc.DrawText(wxString::Format(wxT("Date: %02i-%02i-%04i "),wxDateTime::Now().GetDay(), wxDateTime::Now().GetMonth()+1, wxDateTime::Now().GetYear()), 200,500 );
-    dc.DrawText(wxT("Signature:.............................."), 200,560 );
+    dc.DrawText(_("Date:") + wxDateTime::Now().Format(_T(" %d-%m-%Y")), 200,500 );
+    dc.DrawText(_("Signature:.............................."), 200,560 );
        
     //draw backside
     dc.DrawLine( 468, 20, 818, 20 );
     dc.DrawLine( 818, 20, 818, 580 );
     dc.DrawLine( 818, 580, 468, 580 );
     dc.DrawLine( 468, 580, 468, 20 );
-    dc.DrawText(wxT("Deviation terms according formula:"), 480, 40 );
+    dc.DrawText(_("Deviation terms according formula:"), 480, 40 );
     dc.DrawText(wxT("Dev=A + B.sin(CC) + C.cos(CC) + D.sin(2.CC) + E.cos(2.CC)"), 480, 60 );
-    dc.DrawText(wxT("where:"),480, 80 );
-    dc.DrawText(wxT("CC = Compass Course"), 500, 100 );
-    dc.DrawText(wxString::Format(wxT("A = %3f (fixed alignment error)"), Data->A), 500, 120);
-    dc.DrawText(wxString::Format(wxT("B = %3f (abeam fixed magnetic error)"), Data->B),500, 140);
-    dc.DrawText(wxString::Format(wxT("C = %3f (fore and aft fixed magnetic error)"), Data->C), 500, 160);
-    dc.DrawText(wxString::Format(wxT("D = %3f (abeam induced magnetic error)"), Data->D), 500, 180);
-    dc.DrawText(wxString::Format(wxT("E = %3f (fore and aft induced magnetic error)"), Data->E), 500, 200);
+    dc.DrawText(_("where:"),480, 80 );
+    dc.DrawText(_("CC = Compass Course"), 500, 100 );
+    dc.DrawText(wxString::Format(_("A = %3f (fixed alignment error)"), Data->A), 500, 120);
+    dc.DrawText(wxString::Format(_("B = %3f (abeam fixed magnetic error)"), Data->B),500, 140);
+    dc.DrawText(wxString::Format(_("C = %3f (fore and aft fixed magnetic error)"), Data->C), 500, 160);
+    dc.DrawText(wxString::Format(_("D = %3f (abeam induced magnetic error)"), Data->D), 500, 180);
+    dc.DrawText(wxString::Format(_("E = %3f (fore and aft induced magnetic error)"), Data->E), 500, 200);
     
     dc.DrawText(wxT("\u00A9R.D.teE."), 470, 565);
     // draw some text
 
-
-wxFont WarningFont;
-WarningFont.SetPointSize( stdFont.GetPointSize()*3 );
-
-if ( Data->vec.size() < 6 )
+    int used = 0;
+    for (size_t i = 0; i < Data->vec.size(); i++)
+        if (Data->vec[i]->enabled) used++;
+    if ( used < 6 )
     {
+        wxFont WarningFont = stdFont;
+        WarningFont.SetPointSize( stdFont.GetPointSize()*3 );
         dc.SetFont(WarningFont);
-        DrawTextCenterCenter(dc, wxT("You don't have enough\n bearings entered \nConsider this output as \nNOT valid"), wxPoint(300, 300) );
+        DrawTextCenterCenter(dc, _("You don't have enough\n bearings entered \nConsider this output as \nNOT valid"), wxPoint(300, 300) );
         dc.SetFont(stdFont);
     }
    
 }
 
 void CalcSqueredDev(compass_data* Data)
-{//a simple brute force curve fitting as we don't have to many data points (least squares)
-    double val=100;
-    double A=360, B=0, C=0, D=0, E=0;
-    double minA=0, minB=0, minC=0, minD=0, minE=0;
-    double Answ, minAnsw;
-    double RadCC, dRadCC , Dev;
-    minAnsw = 1.7e308;
-
-    while (val > 0.001)
+{
+    // Least squares fit of  Dev = A + B.sin(CC) + C.cos(CC) + D.sin(2.CC) + E.cos(2.CC)
+    // Solves the 5 normal equations with Gaussian elimination.
+    const int N = 5;
+    double m[N][N+1] = {{0}};
+    int used = 0;
+    for (size_t i = 0; i < Data->vec.size(); i++)
     {
-        for (int m_A=-1; m_A<2; m_A++)
+        if (!Data->vec[i]->enabled) continue;
+        used++;
+        const double cc = Data->vec[i]->compasscourse / 57.2957795131;
+        const double f[N] = {1.0, sin(cc), cos(cc), sin(2*cc), cos(2*cc)};
+        for (int r = 0; r < N; r++)
         {
-            for (int m_B=-1; m_B<2; m_B++)
+            for (int c = 0; c < N; c++) m[r][c] += f[r]*f[c];
+            m[r][N] += f[r] * Data->vec[i]->deviation;
+        }
+    }
+
+    double x[N] = {0};
+    if (used > 0)
+    {
+        // With too few bearings there is no unique answer. This tiny bias then
+        // selects the flattest curve; it is far below 0.1 degree otherwise.
+        const double bias[N] = {1e-9, 1e-7, 1e-7, 1e-5, 1e-5};
+        for (int r = 0; r < N; r++) m[r][r] += bias[r];
+
+        for (int p = 0; p < N; p++)
+        {
+            int best = p;
+            for (int r = p+1; r < N; r++)
+                if (fabs(m[r][p]) > fabs(m[best][p])) best = r;
+            for (int c = 0; c <= N; c++) std::swap(m[p][c], m[best][c]);
+            for (int r = p+1; r < N; r++)
             {
-                for (int m_C=-1; m_C<2; m_C++)
-                {
-                    for (int m_D=-1; m_D<2; m_D++)
-                    {
-                        for (int m_E=-1; m_E<2; m_E++)
-                        {
-                            for(int i=0; i < (int)Data->vec.size(); i++)
-                            {                        
-                                if (Data->vec[i]->enabled)
-                                {
-                                    RadCC = Data->vec[i]->compasscourse / 57.2957795131;
-                                    dRadCC = 2*RadCC;
-                                    Dev= Data->vec[i]->deviation + 360; // Deviation can go from -180 to +180 where both extents are the same.
-                                    // for calc the least squares we add  now 360, and substract it later again.
-                                    Answ = Answ + pow(Dev - ((m_A*val+A) + (m_B*val+B)*sin(RadCC) + (m_C*val+C)*cos(RadCC) + (m_D*val+D)*sin(dRadCC) + (m_E*val+E)*cos(dRadCC)), 2);                                
-                                }
-                            }
-                            
-                            if (Answ < minAnsw)
-                            {
-                                minAnsw = Answ;
-                                minA=m_A*val+A; minB=m_B*val+B; minC=m_C*val+C; minD=m_D*val+D; minE=m_E*val+E;
-                            }
-                            Answ=0;
-                        }
-                    }
-                }
+                const double k = m[r][p] / m[p][p];
+                for (int c = p; c <= N; c++) m[r][c] -= k*m[p][c];
             }
         }
-
-        A=minA, B=minB, C=minC, D=minD, E=minE;
-        val=val * 0.7;
-        minAnsw = 1.7e308;
-        Answ=0;
+        for (int r = N-1; r >= 0; r--)
+        {
+            x[r] = m[r][N];
+            for (int c = r+1; c < N; c++) x[r] -= m[r][c]*x[c];
+            x[r] /= m[r][r];
+            if (fabs(x[r]) < 5e-7) x[r] = 0; // no "-0.000000" in the table
+        }
     }
-    Data->A=A-360;
-    Data->B=B;
-    Data->C=C;
-    Data->D=D;
-    Data->E=E;
+    Data->A=x[0];
+    Data->B=x[1];
+    Data->C=x[2];
+    Data->D=x[3];
+    Data->E=x[4];
 }
 
 double GetDeviation(double CompassCourse,compass_data* Data)

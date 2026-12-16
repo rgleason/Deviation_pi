@@ -30,10 +30,7 @@ public:
     ~Compass();
 //     void ReadObjectsFromXML();
 //     void WriteObjectsToXML();
-    void ShowDlg();
  //   double GetDeviation(double CompassCourse);
-    double CalcSqueredDev();
-    std::vector<Meassurement*> ListOfMs;
     //wxXmlDocument xmlDoc;
     //wxString FileName, ShipsName, CompassName;
 

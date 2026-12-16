@@ -117,6 +117,7 @@ public:
     void DoRouteLegRequest();
     void SetNMEASentence(wxString &sentence);
     void SendNMEASentence(wxString sentence);
+    void SendTrueHeading( double heading );
     
 //    Deviation Declarations
     void DrawToolbarBtnNumber( float dev ); 
@@ -146,7 +147,8 @@ private:
     wxDateTime    mUTCDateTime;
     double               mHdm;
     double        m_scale;
-    wxFont        *pFontSmall;
+    wxString      m_iconFile;   // the installed toolbar icon
+    wxBitmap      m_liveIcon;   // the icon, without a number in it
 };
 
 class CompasDev1Dialog: public wxFrame
@@ -175,6 +177,12 @@ class CompasDev1Dialog: public wxFrame
         void OnShowBtnClick(wxCommandEvent& event);
         void OnCancelBtnClick(wxCommandEvent& event);
         void OnOKBtnClick(wxCommandEvent& event);
+        void OnNameBtnClick(wxCommandEvent& event);
+        void OnShipChoice(wxCommandEvent& event);
+        void OnCompassChoice(wxCommandEvent& event);
+        void ShipChosen();
+        void CompassChosen();
+        void UseCompass(const wxString& ship, const wxString& compass);
         void OnDevListCtrlItemSelect(wxListEvent& event);
         void OnDevListCtrlItemDeselect(wxListEvent& event);
 		void OnDevListCtrlItemActivated(wxListEvent& event);
@@ -186,6 +194,8 @@ class CompasDev1Dialog: public wxFrame
         //bool Show();
         void FillSourceList(void) ;
         void UpdateWindows(void);
+        void ShowCompass();
+        void AskForName();
         compass_data* data;
         DevTableDialog* DT_Dlg;
         //BearingDlg* B_Dlg;
@@ -209,7 +219,13 @@ class CompasDev1Dialog: public wxFrame
         
 		//(*Handlers(CompasDev1Dialog)
 		//*)
-        long listselindex;
+        bool EditBearing(Meassurement* mess, bool isNew);
+        void BearingsChanged();
+        long GetSelectedBearing();
+        bool SelectShipAndCompass();
+        void ShowName();
+        wxChoice* ShipChoice;
+        wxChoice* CompassChoice;
 		DECLARE_EVENT_TABLE()
 };
 

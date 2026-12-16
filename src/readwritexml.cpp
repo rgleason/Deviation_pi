@@ -18,235 +18,271 @@
  */
 
 #include "readwritexml.h"
+#include <wx/ffile.h>
+#include <wx/file.h>
 #include <wx/filename.h>
+#include <wx/log.h>
 #include "SharedStuff.h"
 
-#ifndef XMLCheckResult
-    #define XMLCheckResult(a_eResult) if (a_eResult != XML_SUCCESS) { printf("Error: %i\n", a_eResult); }
-#endif
+// All names in the file are UTF-8. Numbers always use a decimal point, but
+// older versions wrote a comma in some languages, so both are accepted.
 
+static wxString GetText(const TiXmlElement* node, const char* name)
+{
+    const char* value = node->Attribute(name);
+    return value ? wxString::FromUTF8(value) : wxString();
+}
+
+static void SetText(TiXmlElement* node, const char* name, const wxString& value)
+{
+    node->SetAttribute(name, static_cast<const char*>(value.utf8_str()));
+}
+
+static void GetNumber(const TiXmlElement* node, const char* name, double* value)
+{
+    wxString text = GetText(node, name);
+    text.Replace(_T(","), _T("."));
+    double number;
+    if (text.ToCDouble(&number)) *value = number;
+}
+
+static void SetNumber(TiXmlElement* node, const char* name, double value)
+{
+    SetText(node, name, wxString::FromCDouble(value, 6));
+}
+
+static bool LoadDocument(TiXmlDocument& doc, const wxString& filename)
+{
+    if (!wxFileExists(filename)) return false; // normal the first time, not an error
+    wxFFile file(filename, _T("rb"));
+    if (!file.IsOpened()) return false;
+    const size_t length = file.Length();
+    std::string raw(length, '\0');
+    if (length == 0 || file.Read(&raw[0], length) != length) return false;
+
+    doc.Parse(raw.c_str(), 0, TIXML_ENCODING_UTF8);
+    if (!doc.Error() && doc.FirstChildElement()) return true;
+
+    // Versions before 0.1.70 wrote accented names in the Windows code page,
+    // which made the file unreadable. Convert such a file and try again.
+    wxCSConv windows(_T("windows-1252"));
+    const wxString text(raw.c_str(), windows, raw.length());
+    doc.Clear();
+    doc.ClearError();
+    doc.Parse(text.utf8_str(), 0, TIXML_ENCODING_UTF8);
+    return !doc.Error() && doc.FirstChildElement();
+}
+
+// Returns false if the file is still in place
+static bool KeepBrokenFile(const wxString& filename)
+{
+    wxString backup = filename + _T(".bck");
+    for (int i = 1; wxFileExists(backup); i++)
+        backup = wxString::Format(_T("%s.bck%d"), filename, i);
+    if (!wxRenameFile(filename, backup, false)) return false;
+    wxLogMessage(_T("Deviation: could not read %s, it was renamed to %s"), filename, backup);
+    return true;
+}
 
 ReadWriteXML::ReadWriteXML(compass_data* Data)
 {
-    //Will initialize and read the XML file. If the XML file is not available or broken it will make a new file.
-    data = Data; //save ptr to struct
-    
-    //doc;
-	if (!doc.LoadFile(data->filename.mb_str() ) )
+    // Read the XML file. If it is missing, or broken, start with an empty one.
+    data = Data;
+    p_shipnode = NULL;
+    p_compassnode = NULL;
+    m_canSave = true;
+
+    if (!LoadDocument(doc, data->filename))
     {
-        //Something going wrong with opening the file. We make a backup copy and make a fresh file without any info.
-        //wxMessageBox(wxString::Format("Error loading file.... %s",  data->filename ));
-        wxCopyFile(data->filename, data->filename + wxT(".bck"));
-        wxRemoveFile(data->filename);
+        if (wxFileExists(data->filename))
+            m_canSave = KeepBrokenFile(data->filename); // else it may be locked: do not overwrite it
         doc.Clear();
-        TiXmlDeclaration* decl = new TiXmlDeclaration( "1.0", "UTF8", "" );
-        doc.LinkEndChild( decl );
-        data->needsaving = true; //doc.SaveFile( data->filename.mb_str() ); 
+        doc.ClearError();
+        doc.LinkEndChild( new TiXmlDeclaration( "1.0", "UTF-8", "" ) );
     }
-    
+
     p_rootnode = doc.FirstChildElement();
-    if(p_rootnode == NULL)
+    if (p_rootnode == NULL)
     {
-        //No root node available, so we do make one
-        //wxMessageBox(wxT("Failed to load file: No root element."));        
-        p_rootnode = new TiXmlElement( "root" );  
+        p_rootnode = new TiXmlElement( "root" );
         doc.LinkEndChild( p_rootnode );
-        TiXmlComment * comment = new TiXmlComment();
-        comment->SetValue(" Settings for the OpenCPN Compass Deviation Plugin " );  
+        TiXmlComment* comment = new TiXmlComment();
+        comment->SetValue(" Settings for the OpenCPN Compass Deviation Plugin " );
         p_rootnode->LinkEndChild( comment );
-        data->needsaving = true; //doc.SaveFile( data->filename.mb_str() ); 
     }
-    
-    if (data->shipsname == _T(""))
-    {
-        p_shipnode = NULL;
-        p_compassnode = NULL;
-        data->needsaving = true; 
-        return;
-    }
-    
-    p_shipnode = p_rootnode->FirstChildElement( "aship" );
-    while ( p_shipnode )
-    {
-        TiXmlElement* temp = p_shipnode->ToElement();
-        if ( strcmp (temp->Attribute("shipsname"),data->shipsname.mb_str()) == 0)
-            break;
-        p_shipnode = p_shipnode->NextSibling("aship");
-    }
-    if( p_shipnode == NULL )
-    {
-        //No child with given name found so we have to make one.
-        TiXmlElement* temp = new TiXmlElement( "aship" );
-        temp->SetAttribute( "shipsname", data->shipsname.mb_str() );
-        p_shipnode = temp->Clone();
-        p_rootnode->LinkEndChild( p_shipnode );
-        data->needsaving = true;
-    }
-    
-    if (data->compassname == _T(""))
-    {
-        p_compassnode = NULL;
-        data->needsaving = true; 
-        return;
-    }
- 
-    p_compassnode = p_shipnode->FirstChildElement( "acompass" );
-    while ( p_compassnode )
-    {
-        TiXmlElement* temp = p_compassnode->ToElement();
-        if ( strcmp (temp->Attribute("compassname"),data->compassname.mb_str()) == 0)
-            break;
-        p_compassnode = p_compassnode->NextSibling("acompass");
-    }
-    if(p_compassnode == NULL)
-    {
-        //No child with given name found so we have to make one.
-        TiXmlElement* temp = new TiXmlElement( "acompass" );
-        temp->SetAttribute( "compassname", data->compassname.mb_str() );
-        p_compassnode = temp->Clone();
-        p_shipnode->LinkEndChild( p_compassnode );
-        data->needsaving = true;
-    }      
+
+    if (data->shipsname.IsEmpty()) return;
+    p_shipnode = FindOrAdd(p_rootnode, "aship", "shipsname", data->shipsname);
+
+    if (data->compassname.IsEmpty()) return;
+    p_compassnode = FindOrAdd(p_shipnode, "acompass", "compassname", data->compassname);
 }
 
 ReadWriteXML::~ReadWriteXML()
 {
-    
-    //if (data->needsaving) 	doc.SaveFile( data->filename.mb_str() );
 }
 
-void ReadWriteXML::WriteBearings(std::vector<Meassurement*> Ms)
+TiXmlElement* ReadWriteXML::Find(TiXmlElement* parent, const char* element,
+                                 const char* attribute, const wxString& name)
 {
-    DeleteAllBearingNodes();
-    
+    TiXmlElement* node = parent->FirstChildElement(element);
+    while (node && GetText(node, attribute) != name)
+        node = node->NextSiblingElement(element);
+    return node;
+}
+
+TiXmlElement* ReadWriteXML::FindStored(const wxString& ship, const wxString& compass)
+{
+    TiXmlElement* node = Find(p_rootnode, "aship", "shipsname", ship);
+    if (node && !compass.IsEmpty())
+        node = Find(node, "acompass", "compassname", compass);
+    return node;
+}
+
+bool ReadWriteXML::Rename(const wxString& ship, const wxString& compass, const wxString& newname)
+{
+    TiXmlElement* node = FindStored(ship, compass);
+    if (node == NULL || newname.IsEmpty()) return false;
+    SetText(node, compass.IsEmpty() ? "shipsname" : "compassname", newname);
+    return Save();
+}
+
+bool ReadWriteXML::Delete(const wxString& ship, const wxString& compass)
+{
+    TiXmlElement* node = FindStored(ship, compass);
+    if (node == NULL) return false;
+    node->Parent()->RemoveChild(node);
+    return Save();
+}
+
+TiXmlElement* ReadWriteXML::FindOrAdd(TiXmlElement* parent, const char* element,
+                                      const char* attribute, const wxString& name)
+{
+    TiXmlElement* node = Find(parent, element, attribute, name);
+    if (node == NULL)
+    {
+        node = new TiXmlElement(element);
+        SetText(node, attribute, name);
+        parent->LinkEndChild(node);
+    }
+    return node;
+}
+
+bool ReadWriteXML::WriteBearings(const std::vector<Meassurement*> &Ms)
+{
+    if ( p_compassnode == NULL ) return false;
+    p_compassnode->Clear();
+
     TiXmlElement* envS = new TiXmlElement( "EnvSettings" );
     p_compassnode->LinkEndChild(envS);
-    envS->SetDoubleAttribute("SendNMEA", data->SendNMEA);
-    envS->SetDoubleAttribute("ShowTool", data->ShowToolbarBtn);
-    
+    envS->SetAttribute("SendNMEA", data->SendNMEA ? 1 : 0);
+    envS->SetAttribute("ShowTool", data->ShowToolbarBtn ? 1 : 0);
+
     TiXmlElement* abcde = new TiXmlElement( "ABCDEvalues" );
     p_compassnode->LinkEndChild(abcde);
-    abcde->SetDoubleAttribute("factorA", data->A);
-    abcde->SetDoubleAttribute("factorB", data->B);
-    abcde->SetDoubleAttribute("factorC", data->C);
-    abcde->SetDoubleAttribute("factorD", data->D);
-    abcde->SetDoubleAttribute("factorE", data->E);
-    
-    for (unsigned i=0; i < Ms.size(); i++) 
-    {
-        WriteBearing( Ms[i]);
-    }
-    
-    doc.SaveFile( data->filename.mb_str() );
-    data->needsaving = false;    
+    SetNumber(abcde, "factorA", data->A);
+    SetNumber(abcde, "factorB", data->B);
+    SetNumber(abcde, "factorC", data->C);
+    SetNumber(abcde, "factorD", data->D);
+    SetNumber(abcde, "factorE", data->E);
+
+    for (size_t i = 0; i < Ms.size(); i++)
+        WriteBearing( Ms[i] );
+
+    return Save();
 }
 
-void ReadWriteXML::WriteBearing(Meassurement* M)
+bool ReadWriteXML::Save()
 {
-    TiXmlElement* temp = new TiXmlElement( "abearing" );
-    TiXmlElement * pBearings = new TiXmlElement("aBearing");   
+    // Write to a temporary file first, so a failure can not damage the old one.
+    TiXmlPrinter printer;
+    doc.Accept( &printer );
+    wxTempFile file;
+    if (!m_canSave || !file.Open(data->filename) || !file.Write(printer.CStr(), printer.Size()) || !file.Commit())
+    {
+        wxLogError(_("The deviation data could not be saved."));
+        return false;
+    }
+    return true;
+}
+
+void ReadWriteXML::WriteBearing(const Meassurement* M)
+{
+    TiXmlElement* pBearings = new TiXmlElement("aBearing");
     p_compassnode->LinkEndChild(pBearings);
-    
-    pBearings->SetDoubleAttribute("CompassBearing", M->compassbearing);
-    pBearings->SetDoubleAttribute("CompassCourse", M->compasscourse);
-    pBearings->SetDoubleAttribute("TrueBearing", M->truebearing);
-    pBearings->SetDoubleAttribute("Variation", M->variation);
-    pBearings->SetDoubleAttribute("Deviation", M->deviation);
-    pBearings->SetDoubleAttribute("Latitude", M->lat);
-    pBearings->SetDoubleAttribute("Longitude", M->lon);
-    //wxString s = M->datetime.FormatISOCombined();
-    pBearings->SetAttribute("DateTime", M->datetime.FormatISOCombined().mb_str() );
+
+    SetNumber(pBearings, "CompassBearing", M->compassbearing);
+    SetNumber(pBearings, "CompassCourse", M->compasscourse);
+    SetNumber(pBearings, "TrueBearing", M->truebearing);
+    SetNumber(pBearings, "Variation", M->variation);
+    SetNumber(pBearings, "Deviation", M->deviation);
+    SetNumber(pBearings, "Latitude", M->lat);
+    SetNumber(pBearings, "Longitude", M->lon);
+    SetText(pBearings, "DateTime", M->datetime.FormatISOCombined());
     pBearings->SetAttribute("Methode", M->methode);
     pBearings->SetAttribute("Enabled", (int)M->enabled);
-    pBearings->SetAttribute("Remarks", M->MeassurementRemarks.mb_str());
+    SetText(pBearings, "Remarks", M->MeassurementRemarks);
 }
 
 void ReadWriteXML::ReadBearings(std::vector<Meassurement*> &Ms)
-{    
+{
     if ( p_compassnode == NULL ) return;
-    
+
     TiXmlElement* N = p_compassnode->FirstChildElement("EnvSettings");
     if ( N != NULL ){
         N->QueryBoolAttribute("SendNMEA", &data->SendNMEA);
         N->QueryBoolAttribute("ShowTool", &data->ShowToolbarBtn);
     }
-    
+
     N = p_compassnode->FirstChildElement("ABCDEvalues");
     if ( N != NULL ){
-        N->QueryDoubleAttribute("factorA", &data->A);
-        N->QueryDoubleAttribute("factorB", &data->B);
-        N->QueryDoubleAttribute("factorC", &data->C);
-        N->QueryDoubleAttribute("factorD", &data->D);
-        N->QueryDoubleAttribute("factorE", &data->E);
+        GetNumber(N, "factorA", &data->A);
+        GetNumber(N, "factorB", &data->B);
+        GetNumber(N, "factorC", &data->C);
+        GetNumber(N, "factorD", &data->D);
+        GetNumber(N, "factorE", &data->E);
     }
-    
-    for (unsigned i=0; i < Ms.size(); i++) //Empty the vector with bearings
-    {
+
+    for (size_t i = 0; i < Ms.size(); i++) //Empty the vector with bearings
         delete Ms[i];
-    }
-    Ms.clear();    
+    Ms.clear();
+
     N = p_compassnode->FirstChildElement("aBearing");
     while ( N != NULL)
     {
         Meassurement* me = new Meassurement();
         ReadBearing( me, N );
         Ms.push_back( me );
-        N = N->NextSiblingElement();
+        N = N->NextSiblingElement("aBearing");
     }
 }
- void ReadWriteXML::ReadBearing(Meassurement* &M, TiXmlElement* pNode)
+
+void ReadWriteXML::ReadBearing(Meassurement* M, const TiXmlElement* pNode)
 {
-    pNode->QueryDoubleAttribute("CompassBearing", &M->compassbearing);
-    pNode->QueryDoubleAttribute("CompassCourse", &M->compasscourse);
-    pNode->QueryDoubleAttribute("TrueBearing", &M->truebearing);
-    pNode->QueryDoubleAttribute("Variation", &M->variation);
-    pNode->QueryDoubleAttribute("Deviation", &M->deviation);
-    pNode->QueryDoubleAttribute("Latitude", &M->lat);
-    pNode->QueryDoubleAttribute("Longitude", &M->lon);
-    const char* s =  pNode->Attribute("DateTime");
-    wxString mystring = wxString::FromUTF8(s);
-    M->datetime.ParseISOCombined(mystring);
+    GetNumber(pNode, "CompassBearing", &M->compassbearing);
+    GetNumber(pNode, "CompassCourse", &M->compasscourse);
+    GetNumber(pNode, "TrueBearing", &M->truebearing);
+    GetNumber(pNode, "Variation", &M->variation);
+    GetNumber(pNode, "Deviation", &M->deviation);
+    GetNumber(pNode, "Latitude", &M->lat);
+    GetNumber(pNode, "Longitude", &M->lon);
+    wxDateTime when;
+    if (when.ParseISOCombined(GetText(pNode, "DateTime")) && when.IsValid())
+        M->datetime = when;
     pNode->QueryIntAttribute("Methode", &M->methode);
-    int i;
-    pNode->QueryIntAttribute("Enabled", &i);
-    M->enabled =  (bool)i;
-    std::string _value;
-    pNode->QueryStringAttribute("Remarks", &_value);
-        wxString temp(_value);
-        M->MeassurementRemarks= temp;
-
-    //(_value);//.c_str(), wxConvUTF8);
-    //wxString mystring(stlstring.c_str(), wxConvUTF8);
+    int enabled = 1;
+    pNode->QueryIntAttribute("Enabled", &enabled);
+    M->enabled = enabled != 0;
+    M->MeassurementRemarks = GetText(pNode, "Remarks");
 }
-
-void ReadWriteXML::DeleteAllBearingNodes()
-{
-    if ( p_compassnode != NULL)
-    {
-        TiXmlNode* temp = p_compassnode->LastChild();
-        while ( temp != NULL )
-        {
-            p_compassnode->RemoveChild( temp );
-            temp = p_compassnode->LastChild();
-        }
-        data->needsaving = true;
-    }
-}
-
-
 
 wxArrayString ReadWriteXML::GetShipsList()
 {
     wxArrayString Ships;
-    if ( p_rootnode == NULL) return Ships;
-    
-    TiXmlNode* p_Ship = p_rootnode->FirstChildElement( "aship" ); //Get the first ship node, if not exist return null
-    while ( p_Ship )  //iterate over 
+    for (TiXmlElement* N = p_rootnode->FirstChildElement("aship"); N; N = N->NextSiblingElement("aship"))
     {
-        TiXmlElement* temp = p_Ship->ToElement();
-        if ( temp != NULL )
-            Ships.Add(  wxString::FromUTF8( temp->Attribute("shipsname")) );
-        p_Ship = p_Ship->NextSibling();
+        const wxString name = GetText(N, "shipsname");
+        if (!name.IsEmpty()) Ships.Add(name);
     }
     return Ships;
 }
@@ -255,35 +291,61 @@ wxArrayString ReadWriteXML::GetCompassList()
 {
     wxArrayString CompassL;
     if ( p_shipnode == NULL) return CompassL;
-    TiXmlNode* p_Compas = p_shipnode->FirstChildElement( "acompass" ); //Get the first ship node, if not exist return null
-    while ( p_Compas )  //iterate over 
+    for (TiXmlElement* N = p_shipnode->FirstChildElement("acompass"); N; N = N->NextSiblingElement("acompass"))
     {
-        TiXmlElement* temp = p_Compas->ToElement();
-        if ( temp != NULL )
-            CompassL.Add(  wxString::FromUTF8( temp->Attribute("compassname")) );
-        p_Compas = p_Compas->NextSibling();
+        const wxString name = GetText(N, "compassname");
+        if (!name.IsEmpty()) CompassL.Add(name);
     }
     return CompassL;
 }
 
 void ReadObjectsFromXML(compass_data* Data)
 {
-    if (( Data->shipsname != wxEmptyString ) && ( Data->compassname != wxEmptyString ))        
-    {
-        ReadWriteXML* a = new ReadWriteXML( Data);
-        a->ReadBearings(Data->vec);
-        delete a;         
-    } 
+    if ( !Data->HasName() ) return;
+    Data->Clear();
+    ReadWriteXML xml(Data);
+    xml.ReadBearings(Data->vec);
+    // Do not rely on the stored result: before 0.1.70 it could be far off
+    // when there were only a few bearings.
+    CalcSqueredDev(Data);
+    Data->needsaving = false;
 }
 
 void WriteObjectsToXML(compass_data* Data )
 {
-    if (( Data->shipsname != wxEmptyString ) && ( Data->compassname != wxEmptyString ) && ( Data->needsaving ))        
-    {
-        ReadWriteXML* a = new ReadWriteXML(Data);
-        a->WriteBearings(Data->vec);
+    if ( !Data->HasName() || !Data->needsaving ) return;
+    ReadWriteXML xml(Data);
+    if ( xml.WriteBearings(Data->vec) )
         Data->needsaving = false;
-        delete a;
-        //wxPuts(_("WriteObjectsToXML"));
-    }    
+}
+
+bool SelectCompass(compass_data* Data, const wxString& shipsname, const wxString& compassname)
+{
+    if ( Data->shipsname == shipsname && Data->compassname == compassname ) return true;
+
+    if ( Data->HasName() )
+    {
+        // Keep the bearings of the compass we are leaving, then read the other one.
+        WriteObjectsToXML(Data);
+        if ( Data->needsaving ) return false;
+        Data->shipsname = shipsname;
+        Data->compassname = compassname;
+        ReadObjectsFromXML(Data);
+        return true;
+    }
+
+    // Bearings entered before any name was given belong to the new name. They
+    // are added to the bearings that this compass may already have.
+    compass_data stored(shipsname, compassname);
+    stored.filename = Data->filename;
+    ReadObjectsFromXML(&stored);
+    Data->shipsname = shipsname;
+    Data->compassname = compassname;
+    Data->ShowToolbarBtn = stored.ShowToolbarBtn;
+    Data->SendNMEA = stored.SendNMEA;
+    Data->needsaving = !Data->vec.empty();
+    Data->vec.insert( Data->vec.begin(), stored.vec.begin(), stored.vec.end() );
+    stored.vec.clear(); // Data owns them now
+    CalcSqueredDev(Data);
+    return true;
 }
