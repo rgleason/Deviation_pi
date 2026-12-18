@@ -16,3 +16,4 @@ src/compass.h
 src/printing.h
 src/bearingdlg.h
 src/icons.h
+src/DpiCompat.h

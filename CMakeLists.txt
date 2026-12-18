@@ -73,9 +73,9 @@ set(LONG_DESCRIPTION
 
 set(VERSION_MAJOR "0")
 set(VERSION_MINOR "1")
-set(VERSION_PATCH "71")
+set(VERSION_PATCH "72")
 set(VERSION_TWEAK "0")
-set(VERSION_DATE  "17/12/2026") # DD/MM/YYYY format
+set(VERSION_DATE  "18/12/2026") # DD/MM/YYYY format
 set(OCPN_MIN_VERSION "ov58")
 
 set(OCPN_API_VERSION_MAJOR "1")
@@ -195,6 +195,7 @@ SET (HDRS
             src/printing.h
             src/bearingdlg.h
             src/icons.h			
+            src/DpiCompat.h
 )
 
 add_definitions(-DPLUGIN_USE_SVG)
@@ -270,6 +271,10 @@ add_definitions(-DTIXML_USE_STL)
 # Needed for android builds
 if (QT_ANDROID)
   include_directories(BEFORE ${qt_android_include})
+  # Android 15 and later devices can use 16 KB memory pages; a library that
+  # is aligned for 4 KB pages only does not load there.
+  target_link_options(${PACKAGE_NAME} PRIVATE "-Wl,-z,max-page-size=16384"
+                      "-Wl,-z,common-page-size=16384")
 endif (QT_ANDROID)
 
 ## Needed for all builds Do not change - needed to build app -------------##

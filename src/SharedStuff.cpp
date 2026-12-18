@@ -264,7 +264,9 @@ void DoRender(wxDC &dc, compass_data* Data )
         Prev = Curr;
     }
     //draw signature
-    dc.DrawBitmap(*_img_logoOpenCPN, wxPoint(300, 490));
+    initialize_images();
+    if ( _img_logoOpenCPN->IsOk() )
+        dc.DrawBitmap(*_img_logoOpenCPN, wxPoint(300, 490));
     dc.DrawText(_("Date:") + wxDateTime::Now().Format(_T(" %d-%m-%Y")), 200,500 );
     dc.DrawText(_("Signature:.............................."), 200,560 );
        

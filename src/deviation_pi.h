@@ -110,6 +110,7 @@ public:
     void RearrangeWindow();
     void OnToolbarToolCallback(int id);
     void SetIconType();
+    void UpdateToolbarTool();   // add or remove the toolbar button, as chosen
 
 //    Optional plugin overrides
     void SetColorScheme(PI_ColorScheme cs);
@@ -132,6 +133,7 @@ public:
     wxWindow       *m_parent_window;
 
 private:
+    static wxString IconFile();  // the installed SVG icon
     wxFileConfig     *m_pconfig;
     wxString      m_shareLocation;
     wxString      ShipsName;
@@ -140,15 +142,15 @@ private:
     bool          b_ShowIcon;
     wxString        m_LastValue;
     double        g_var;
-    double        g_dev;
     int           i_leftclick_dev_tool_id;
     NMEA0183      m_NMEA0183;                 // Used to parse NMEA Sentences
-    short         mPriHeadingM, mPriHeadingT, mPriVar, mPriDateTime;
+    short         mPriHeadingM, mPriDateTime;
     wxDateTime    mUTCDateTime;
-    double               mHdm;
-    double        m_scale;
+    double        mHdm;
+    int           m_liveSize;   // pixel size that m_liveIcon was made for
     wxString      m_iconFile;   // the installed toolbar icon
     wxBitmap      m_liveIcon;   // the icon, without a number in it
+    wxBitmap      m_panelBitmap; // the icon in OpenCPN's plugin list
 };
 
 class CompasDev1Dialog: public wxFrame
@@ -187,9 +189,7 @@ class CompasDev1Dialog: public wxFrame
         void OnDevListCtrlItemDeselect(wxListEvent& event);
 		void OnDevListCtrlItemActivated(wxListEvent& event);
         void OnConnectionToggleEnableMouse(wxMouseEvent& event);
-        void OnPreviewFrameModalityKind(wxCommandEvent& event);
         void OnRightDown(wxMouseEvent& event);
-        void OnResize(wxSizeEvent& event);
         void EnableItem(const long index);
         //bool Show();
         void FillSourceList(void) ;
@@ -199,19 +199,6 @@ class CompasDev1Dialog: public wxFrame
         compass_data* data;
         DevTableDialog* DT_Dlg;
         //BearingDlg* B_Dlg;
-
-	protected:
-
-		//(*Identifiers(CompasDev1Dialog)
-		static const long ID_LISTCTRLDEV;
-		static const long ID_ADDBUTTON;
-		static const long ID_DELBUTTON;
-		static const long ID_EDITBUTTON;
-		static const long ID_BUTTONSHOW;
-		static const long ID_BUTTONCLOSE;
-        static const long ID_BUTTONCANCEL;
-		static const long ID_CBCTRL;
-		//*)
 
 	private:
         
@@ -226,7 +213,6 @@ class CompasDev1Dialog: public wxFrame
         void ShowName();
         wxChoice* ShipChoice;
         wxChoice* CompassChoice;
-		DECLARE_EVENT_TABLE()
 };
 
 
@@ -247,12 +233,8 @@ public:
     ~BasicDrawPane();
     void paintEvent(wxPaintEvent & evt);
     void paintNow();
-    void DrawTextCenterCenter(wxDC&  dc, wxString text, wxPoint pos);
-    void render(wxDC& dc, compass_data* Data);
-    wxBitmap* LogoBitmap;
     DevTableDialog *parentdlg;
     compass_data* data;
-    DECLARE_EVENT_TABLE()
 };
 
 class DevTableDialog: public wxFrame
@@ -265,18 +247,10 @@ public:
 private:
 
     //(*Handlers(DevTableDialog)
-    void OnQuit(wxCommandEvent& event);
     void OnClose(wxCloseEvent &event);
     void OnPrintBtnClick(wxCommandEvent& event);
     void OnCloseBtnClick(wxCommandEvent& event);
     void OnPrintPreviewBtnClick(wxCommandEvent& event);
-    //*)
-
-    //(*Identifiers(DevTableDialog)
-    static const long ID_PANEL1;
-    static const long ID_PRINT;
-    static const long ID_CLOSE;
-    static const long ID_PRINTPREV;
     //*)
 
     //(*Declarations(DevTableDialog)
@@ -286,8 +260,6 @@ private:
     wxButton* CloseBtn;
     CompasDev1Dialog *parentdlg;
     //*)
-
-    DECLARE_EVENT_TABLE()
 };
 
 

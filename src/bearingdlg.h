@@ -100,39 +100,19 @@ class BearingDlg: public wxDialog
         void SetMessageVariation(wxString &message_id, wxString &message_body);
         void SetMessageRouteActiveLeg(wxString &message_id, wxString &message_body);
         
-	protected:
-		//(*Identifiers(BearingDlg)
-		static const long ID_CHOICE;
-		static const long ID_STATICTEXT1;
-		static const long ID_DATEPICKERCTRL;
-		static const long ID_TIMEPICKERCTRL;
-		static const long ID_STATICTEXT2;
-		static const long ID_TBCTRL;
-		static const long ID_CBCTRL;
-		static const long ID_CCCTRL;
-		static const long ID_STATICTEXT7;
-		static const long ID_STATICTEXT5;
-		static const long ID_STATICTEXT3;
-		static const long ID_STATICTEXT6;
-		static const long ID_STATICTEXT4;
-        static const long ID_STATICTEXT8;
-        static const long ID_STATICTEXT9;
-        static const long ID_STATICTEXT10;
-        static const long ID_STATICTEXT11;
-        static const long ID_VARCTRL;
-        static const long ID_REMARKSCTRL;
-        
-		//*)
-
 	private:
-        void OnClose(wxCloseEvent& event);
         void OnChoiseSelect(wxCommandEvent& event);
-        void OnTimeSelect(wxCommandEvent& event);
+        void OnTimeSelect(wxDateEvent& event);
         void OnTextCtrlEnter(wxCommandEvent& event);
         //void OnChoiceCtrlEnter(wxCommandEvent& event);
         void OnOKBtnClick(wxCommandEvent& event);
         void OnNumberEdited(wxCommandEvent& event);
         virtual bool Show(bool show = true);
+    public:
+        virtual int ShowModal();
+    private:
+        void StartUpdates();
+        bool UpdatesStarted;
         virtual bool TransferDataToWindow();
         
         void CopyMessObjToDlg();    
@@ -161,8 +141,6 @@ class BearingDlg: public wxDialog
 
 		//(*Handlers(BearingDlg)
 		//*)
-
-		DECLARE_EVENT_TABLE()
 };
 
 #endif // BEARINGDLG_H

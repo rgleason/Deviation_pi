@@ -46,6 +46,8 @@
 
 #include "printing.h"
 
+#if DEVIATION_CAN_PRINT
+
 // #ifndef wxHAS_IMAGES_IN_RESOURCES
 //     #include "../sample.xpm"
 // #endif
@@ -72,9 +74,12 @@ bool PrintOnInit(void)
 //     wxInitAllImageHandlers();
 // 
 
-    // init global objects
+    // init global objects, once: they keep the user's choices for the session
     // -------------------
-    if ( g_printData  ) delete (g_printData);
+    if ( g_printData && g_pageSetupData )
+        return true;
+    delete g_printData;
+    delete g_pageSetupData;
     g_printData = new wxPrintData;
 
     // You could set an initial paper size here
@@ -82,17 +87,18 @@ bool PrintOnInit(void)
     g_printData->SetPaperId(wxPAPER_LETTER); // for Americans
     g_printData->SetPaperId(wxPAPER_A4);    // for everyone else
 #endif
-    if ( g_pageSetupData  ) delete (g_pageSetupData);
+    // The table is wide: landscape A4
+    g_printData->SetOrientation( wxLANDSCAPE );
+    g_printData->SetPaperId(wxPAPER_A4);
+
     g_pageSetupData = new wxPageSetupDialogData;
 
-    // copy over initial paper size from print record
+    // copy over initial paper size and orientation from print record
     (*g_pageSetupData) = *g_printData;
 
     // Set some initial page margins in mm.
     g_pageSetupData->SetMarginTopLeft(wxPoint(0, 0));
     //g_pageSetupData->SetMarginBottomRight(wxPoint(15, 15));
-    g_printData->SetOrientation( wxLANDSCAPE );
-    g_printData->SetPaperId(wxPAPER_A4);
 
     return true;
 }
@@ -101,6 +107,8 @@ int PrintOnExit()
 {
     delete g_printData;
     delete g_pageSetupData;
+    g_printData = NULL;
+    g_pageSetupData = NULL;
 
     return 0;//wxApp::OnExit();
 }
@@ -348,3 +356,5 @@ bool MyPrintout::WritePageHeader(wxPrintout *printout, wxDC *dc, const wxString&
 
     return true;
 }
+
+#endif // DEVIATION_CAN_PRINT

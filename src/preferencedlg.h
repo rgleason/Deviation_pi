@@ -52,17 +52,6 @@ class PreferenceDlg: public wxDialog
        
 		//*)
 
-	protected:
-
-		//(*Identifiers(PreferenceDlg)
-		static const long ID_STATICTEXT1;
-		static const long ID_SHIPSNAMEB;
-		static const long ID_STATICTEXT2;
-		static const long ID_COMPASSNAMEB;
-		static const long ID_SENDNMEACB;
-		static const long ID_TOOLBTNSHOWCB;
-		//*)
-
 	private:
 
 		//(*Handlers(PreferenceDlg)
@@ -84,7 +73,8 @@ class PreferenceDlg: public wxDialog
         void ShowNames(const wxString& ship, const wxString& compass);
         void UpdateButtons();
         size_t CompassCount(const wxString& shipsname);
-        wxButton* AddButton(wxGridBagSizer* sizer, int row, int col, const wxString& label, wxObjectEventFunction handler);
+        wxButton* AddButton(wxGridBagSizer* sizer, int row, int col, const wxString& label,
+                            void (PreferenceDlg::*handler)(wxCommandEvent&));
 
         wxButton* RenameShipBtn;
         wxButton* DeleteShipBtn;
@@ -93,8 +83,6 @@ class PreferenceDlg: public wxDialog
         wxString ListedShip; // the ship that CompasArrayStr belongs to
         void OnOKBtnClick(wxCommandEvent& event);
 		//*)
-
-		DECLARE_EVENT_TABLE()
 };
 
 #endif // PREFERENCEDLG_H

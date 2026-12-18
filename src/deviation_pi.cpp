@@ -41,6 +41,7 @@
 #include <wx/renderer.h>
 #include <wx/sstream.h>
 #include <math.h> 
+#include <cmath>
 #include <stdio.h>      /* printf */
 #include <string.h>
 #include <wx/math.h>
@@ -60,9 +61,11 @@ using namespace std;
 deviation_pi* Dev_PI;
 extern BearingDlg* B_Dlg;
 CompasDev1Dialog* m_CompasDevListDlg;
+#if DEVIATION_CAN_PRINT
 // Global print data, to remember settings during the session
 extern wxPrintData *g_printData;
 extern wxPageSetupDialogData* g_pageSetupData;
+#endif
 
 
 //helper functions
@@ -114,8 +117,6 @@ extern "C" DECL_EXP void destroy_pi(opencpn_plugin* p)
 //
 //---------------------------------------------------------------------------------------------------------
 
-#include "icons.h"
-
 //---------------------------------------------------------------------------------------------------------
 //
 //        PlugIn initialization and de-init
@@ -125,42 +126,46 @@ extern "C" DECL_EXP void destroy_pi(opencpn_plugin* p)
 deviation_pi::deviation_pi(void *ppimgr)
     : opencpn_plugin_118(ppimgr)
 {
-    // Create the PlugIn icons
-    initialize_images();
-
+    // Keep the constructor light: OpenCPN makes every plugin when it starts,
+    // the disabled ones too, and on Android a failure here takes OpenCPN
+    // down. The icons are made when they are first needed.
     aCompass = NULL;
     m_parent_window = NULL;
     m_pconfig = NULL;
     i_ShowLiveIcon = 0;
+    b_ShowIcon = true;
     i_leftclick_dev_tool_id = -1;
     g_var = NAN; // unknown until the first position fix that has it
     mHdm = NAN;
-    m_scale = 0;
+    mPriHeadingM = 99;
+    mPriDateTime = 99;
+    m_liveSize = 0;
 }
 
 int deviation_pi::Init(void)
 {
     AddLocaleCatalog( PLUGIN_CATALOG_NAME );
+    initialize_images();
 
     Dev_PI = this;
     B_Dlg = NULL; 
     m_CompasDevListDlg = NULL;
-    //    Get a pointer to the opencpn display canvas, to use as a parent for the POI Manager dialog
+    // The parent of the plugin's windows
     m_parent_window = GetOCPNCanvasWindow();
-    
-//     //    Get a pointer to the opencpn configuration object
-     m_pconfig = GetOCPNConfigObject();
-// 
-//     //    And load the configuration items
-     LoadConfig();
+    m_pconfig = GetOCPNConfigObject();
+    LoadConfig();   // also reads the ship and compass in use
 
-     m_LastValue = wxEmptyString;
-     mPriDateTime = 99;
-     mPriHeadingM = 99;
- 
+    m_LastValue = wxEmptyString;
+    mPriDateTime = 99;
+    mPriHeadingM = 99;
+    mHdm = NAN;
+    i_ShowLiveIcon = 0;
+    b_ShowIcon = true;
+    m_liveSize = 0;
+    m_liveIcon = wxNullBitmap;
 
+    // Only what is used: the cursor position, for one, is not.
     int ret_flag =  (
-    WANTS_CURSOR_LATLON     |
     WANTS_TOOLBAR_CALLBACK  |
     WANTS_NMEA_SENTENCES    |
     WANTS_NMEA_EVENTS       |
@@ -168,16 +173,13 @@ int deviation_pi::Init(void)
     WANTS_CONFIG          |
     WANTS_PLUGIN_MESSAGING 
     );
-    b_ShowIcon = true;
-    if( aCompass->data->ShowToolbarBtn ){
-    //    This PlugIn needs a toolbar icon, so request its insertion
-        i_leftclick_dev_tool_id  = InsertPlugInTool(_T(""), _img_deviation,
-            _img_deviation, wxITEM_NORMAL,
-            _("Deviation"), _T(""), NULL, Deviation_TOOL_POSITION, 0, this);
-        
-        SetIconType();          // SVGs allowed if not showing live icon
+
+    // No window is made here: the list of bearings is made on the first
+    // click of the toolbar button.
+    i_leftclick_dev_tool_id = -1;
+    UpdateToolbarTool();
+    if ( i_leftclick_dev_tool_id != -1 )
         ret_flag |= INSTALLS_TOOLBAR_TOOL;
-    }
 
     return ret_flag;
 }
@@ -185,12 +187,27 @@ int deviation_pi::Init(void)
 bool deviation_pi::DeInit(void)
 {
     SaveConfig();
-    delete m_CompasDevListDlg; // its destructor clears the pointer
+    // Delete the windows now, not later with Destroy(): they use the compass
+    // data, which is deleted below, and their pending events go with them.
+    // The table window is a child, and is deleted with the list.
+    if ( m_CompasDevListDlg != NULL )
+    {
+        CompasDev1Dialog* dlg = m_CompasDevListDlg;
+        m_CompasDevListDlg = NULL;
+        dlg->Hide();
+        delete dlg;
+    }
+    B_Dlg = NULL;
     if ( i_leftclick_dev_tool_id != -1 )
         RemovePlugInTool(i_leftclick_dev_tool_id);
     i_leftclick_dev_tool_id = -1;
+    i_ShowLiveIcon = 0;
+    m_liveIcon = wxNullBitmap;
     delete aCompass;
     aCompass = NULL;
+#if DEVIATION_CAN_PRINT
+    PrintOnExit();
+#endif
     return true;
 }
 
@@ -201,7 +218,33 @@ int deviation_pi::GetPlugInVersionMinor() { return PLUGIN_VERSION_MINOR; }
 int deviation_pi::GetPlugInVersionPatch() { return PLUGIN_VERSION_PATCH; }
 int deviation_pi::GetPlugInVersionPost() { return PLUGIN_VERSION_TWEAK; }
 
-wxBitmap *deviation_pi::GetPlugInBitmap() {  return _img_deviation_pi; }
+wxBitmap *deviation_pi::GetPlugInBitmap()
+{
+    // OpenCPN shows this in its plugin list, also before Init() and for a
+    // disabled plugin, scaled to the text: about 40 pixels on a desktop, more
+    // than 100 on a phone. Draw the SVG big enough to only be scaled down.
+    // Never return NULL or an invalid bitmap: wxQt (Android) crashes on it.
+    if ( !m_panelBitmap.IsOk() )
+    {
+        const wxString svg = IconFile();
+        if ( wxFileExists(svg) )
+            m_panelBitmap = GetBitmapFromSVGFile(svg, 128, 128);
+        if ( !m_panelBitmap.IsOk() )
+        {
+            initialize_images();
+            m_panelBitmap = *_img_deviation_pi;
+        }
+    }
+    return &m_panelBitmap;
+}
+
+wxString deviation_pi::IconFile()
+{
+    // Installed together with the plugin
+    wxFileName icon( GetPluginDataDir("deviation_pi"), _T("deviation.svg") );
+    icon.AppendDir( _T("data") );
+    return icon.GetFullPath();
+}
 wxString deviation_pi::GetCommonName() { return _T(PLUGIN_COMMON_NAME); }
 wxString deviation_pi::GetShortDescription() { return _T( PLUGIN_SHORT_DESCRIPTION); }
 wxString deviation_pi::GetLongDescription() { return _T(PLUGIN_LONG_DESCRIPTION); }
@@ -221,6 +264,36 @@ void deviation_pi::SetColorScheme(PI_ColorScheme cs)
     if (NULL == m_CompasDevListDlg)
         return;
     DimeWindow(m_CompasDevListDlg);
+    if ( m_CompasDevListDlg->DT_Dlg != NULL )
+        DimeWindow(m_CompasDevListDlg->DT_Dlg);
+}
+
+// The toolbar button is an option. It is drawn from the SVG, which OpenCPN
+// sizes for the display itself; the embedded bitmap is used only if the SVG is
+// not installed.
+void deviation_pi::UpdateToolbarTool()
+{
+    const bool wanted = aCompass != NULL && aCompass->data->ShowToolbarBtn;
+    if ( wanted && i_leftclick_dev_tool_id == -1 )
+    {
+        initialize_images();
+        if ( wxFileExists(m_iconFile) )
+            i_leftclick_dev_tool_id = InsertPlugInToolSVG(_("Deviation"),
+                m_iconFile, m_iconFile, m_iconFile, wxITEM_NORMAL,
+                _("Deviation"), wxEmptyString, NULL, Deviation_TOOL_POSITION, 0, this);
+        else
+            i_leftclick_dev_tool_id = InsertPlugInTool(wxEmptyString, _img_deviation,
+                _img_deviation, wxITEM_NORMAL,
+                _("Deviation"), wxEmptyString, NULL, Deviation_TOOL_POSITION, 0, this);
+        i_ShowLiveIcon = 0;     // the live icon is drawn again with the next heading
+        m_LastValue.Empty();
+    }
+    else if ( !wanted && i_leftclick_dev_tool_id != -1 )
+    {
+        RemovePlugInTool(i_leftclick_dev_tool_id);
+        i_leftclick_dev_tool_id = -1;
+        i_ShowLiveIcon = 0;
+    }
 }
 
 // OpenCPN prefers an SVG over a bitmap, so the SVG has to be removed while the
@@ -234,6 +307,7 @@ void deviation_pi::SetIconType()
         SetToolbarToolBitmapsSVG(i_leftclick_dev_tool_id, _T(""), _T(""), _T(""));
     }
     else{
+        initialize_images();
         SetToolbarToolBitmaps(i_leftclick_dev_tool_id, _img_deviation, _img_deviation);
         if ( wxFileExists(m_iconFile) )
             SetToolbarToolBitmapsSVG(i_leftclick_dev_tool_id, m_iconFile, m_iconFile, m_iconFile);
@@ -247,6 +321,7 @@ void deviation_pi::RearrangeWindow()
 
 void deviation_pi::OnToolbarToolCallback(int id)
 {
+    if ( aCompass == NULL ) return; // not initialized
     if(NULL == m_CompasDevListDlg)
     {
         m_CompasDevListDlg = new CompasDev1Dialog(m_parent_window, 
@@ -258,17 +333,15 @@ void deviation_pi::OnToolbarToolCallback(int id)
             m_CompasDevListDlg->CallAfter( &CompasDev1Dialog::AskForName );
     }
     else if ( m_CompasDevListDlg->IsShown() )
-    {
-        m_CompasDevListDlg->Show(false);
-        m_CompasDevListDlg->Destroy();
-        m_CompasDevListDlg = NULL;
-    }     
+        m_CompasDevListDlg->Close();    // OnClose() removes it
+    else
+        m_CompasDevListDlg->Show();
 }
 
 
 void deviation_pi::SetPositionFixEx(PlugIn_Position_Fix_Ex &pfix)
 {
-    if ( !wxIsNaN(pfix.Var) )
+    if ( !std::isnan(pfix.Var) )
         g_var = pfix.Var;
     if ( B_Dlg != NULL )
         B_Dlg->SetPositionFix(pfix);
@@ -402,7 +475,7 @@ void deviation_pi::SetNMEASentence(wxString &sentence)
                 if( mPriHeadingM >= 1 ) {
                     mPriHeadingM = 1;
                     mHdm = m_NMEA0183.Hdg.MagneticSensorHeadingDegrees;
-                    if ( wxIsNaN(mHdm) )
+                    if ( std::isnan(mHdm) )
                         return;
                     const bool wasLive = i_ShowLiveIcon > 0;
                     i_ShowLiveIcon = 10;
@@ -410,7 +483,7 @@ void deviation_pi::SetNMEASentence(wxString &sentence)
                         SetIconType();
                     DrawToolbarBtnNumber(mHdm);
                     if( sentence.Left(6) != _T("$XXHDG")){
-                        if ( aCompass->data->SendNMEA && !wxIsNaN(g_var) )
+                        if ( aCompass->data->SendNMEA && !std::isnan(g_var) )
                             SendTrueHeading( mHdm + g_var + aCompass->data->getDeviation( mHdm ) );
                         if ( B_Dlg != NULL ){
                             B_Dlg->SetNMEAHeading(mHdm);
@@ -436,10 +509,7 @@ bool deviation_pi::LoadConfig(void)
     
     filename = m_shareLocation + wxFileName::GetPathSeparator() + _T("deviation_data.xml");
 
-    // Files that are installed together with the plugin
-    wxFileName icon( GetPluginDataDir("deviation_pi"), _T("deviation.svg") );
-    icon.AppendDir( _T("data") );
-    m_iconFile = icon.GetFullPath();
+    m_iconFile = IconFile();
 
     
     wxFileConfig *pConf = (wxFileConfig *)m_pconfig;
@@ -449,6 +519,7 @@ bool deviation_pi::LoadConfig(void)
          pConf->Read ( _T("ShipsName"),  &ShipsName, wxEmptyString );
          pConf->Read ( _T("CompassName"),  &CompassName, wxEmptyString );
     }
+    delete aCompass; // when enabled again without DeInit()
     aCompass = new Compass(filename, ShipsName, CompassName);
     return pConf != NULL;
 }
@@ -472,71 +543,97 @@ bool deviation_pi::SaveConfig(void)
 
 void deviation_pi::ShowPreferencesDialog( wxWindow* parent )
 {
+    if ( aCompass == NULL ) return; // not initialized
     PreferenceDlg PrefDlg(parent, wxID_ANY, aCompass->data);
     PrefDlg.ShowModal();
     // Also after Cancel: a ship or compass can have been renamed or deleted
     SaveConfig();
     m_LastValue.Empty();
+    UpdateToolbarTool();
     if ( m_CompasDevListDlg != NULL )
         m_CompasDevListDlg->ShowCompass();
 }
 
 void deviation_pi::DrawToolbarBtnNumber( float dev )
 {
-    if ( i_leftclick_dev_tool_id == -1 )
+    if ( i_leftclick_dev_tool_id == -1 || !b_ShowIcon || aCompass == NULL )
         return;
-    wxString NewVal = wxString::Format(_T("%.1f"), aCompass->data->getDeviation( dev ));
-    // OpenCPN scales the icon to the toolbar. Never draw it smaller than
-    // 64 pixels, so the number stays sharp on a high resolution display.
-    double scale = wxMax(2.0, wxRound(GetOCPNGUIToolScaleFactor_PlugIn() * 4.0) / 4.0);
+    const wxString NewVal = wxString::Format(_T("%.1f"), aCompass->data->getDeviation( dev ));
 
-    if( !b_ShowIcon || (m_LastValue == NewVal && scale == m_scale) )
+    // OpenCPN scales a tool bitmap to the size of its tools: 32 design pixels
+    // times its toolbar scale, and on Windows the DPI of the display. Draw
+    // the icon at that size, and never smaller than 64 pixels, so it is only
+    // scaled down and the number stays sharp.
+    int size = wxRound(32 * GetOCPNGUIToolScaleFactor_PlugIn());
+#ifndef __OCPN__ANDROID__
+    if ( m_parent_window != NULL )
+        size = DeviationFromDIP(m_parent_window, size);
+#endif
+    size = wxMax(64, wxMin(size, 512));
+
+    if( m_LastValue == NewVal && size == m_liveSize )
         return;
 
-    if ( scale != m_scale || !m_liveIcon.IsOk() )
+    if ( size != m_liveSize || !m_liveIcon.IsOk() )
     {
-        const int size = wxRound(32 * scale);
-        m_liveIcon = wxBitmap();
+        m_liveIcon = wxNullBitmap;
         if ( wxFileExists(m_iconFile) )
             m_liveIcon = GetBitmapFromSVGFile(m_iconFile, size, size);
         if ( !m_liveIcon.IsOk() )
+        {
+            initialize_images();
             m_liveIcon = wxBitmap( _img_deviation_live->ConvertToImage().Scale(size, size, wxIMAGE_QUALITY_HIGH) );
+        }
+        if ( !m_liveIcon.IsOk() )
+            return;
     }
-    m_scale = scale;
+    m_liveSize = size;
     m_LastValue = NewVal;
 
     const int w = m_liveIcon.GetWidth();
     const int h = m_liveIcon.GetHeight();
     wxBitmap icon(w, h);
-    wxMemoryDC dc(icon);
-    dc.SetBackground( *wxWHITE_BRUSH );
-    dc.Clear();
-    dc.DrawBitmap(m_liveIcon, 0, 0, true);
+    {
+        wxMemoryDC dc(icon);
+        dc.SetBackground( *wxWHITE_BRUSH );
+        dc.Clear();
+        dc.DrawBitmap(m_liveIcon, 0, 0, true);
 
-    // Use the largest text that fits in the icon.
-    wxFont font( 40, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD );
-    dc.SetFont(font);
-    wxSize text = dc.GetTextExtent(NewVal);
-    while( (text.x > w * 9 / 10 || text.y > h * 7 / 10) && font.GetPointSize() > 1 ){
-        font.SetPointSize(font.GetPointSize() - 1);
+        // Use the largest text that fits in the icon. The font is sized in
+        // pixels: the icon is, and point sizes differ between platforms.
+        int px = wxMax(1, h / 2);
+        wxFont font(wxFontInfo(wxSize(0, px)).Family(wxFONTFAMILY_SWISS).Bold());
         dc.SetFont(font);
-        text = dc.GetTextExtent(NewVal);
+        wxSize text = dc.GetTextExtent(NewVal);
+        if ( text.x > w * 9 / 10 && text.x > 0 ){
+            px = wxMax(1, px * (w * 9 / 10) / text.x);
+            font.SetPixelSize(wxSize(0, px));
+            dc.SetFont(font);
+            text = dc.GetTextExtent(NewVal);
+        }
+        while( (text.x > w * 9 / 10 || text.y > h * 7 / 10) && px > 1 ){
+            font.SetPixelSize(wxSize(0, --px));
+            dc.SetFont(font);
+            text = dc.GetTextExtent(NewVal);
+        }
+        dc.SetTextForeground( *wxBLACK ); // the icon itself does not change with the colour scheme
+        dc.DrawText(NewVal, (w - text.x) / 2, (h - text.y) / 2);
+        dc.SelectObject(wxNullBitmap);
     }
-    dc.SetTextForeground( *wxBLACK ); // the icon itself does not change with the colour scheme
-    dc.DrawText(NewVal, (w - text.x) / 2, (h - text.y) / 2);
-    dc.SelectObject(wxNullBitmap);
 
     //  By using a DC to modify the bitmap, we have lost the original bitmap's alpha channel
     //  Recover it by copying from the original to the target
     wxImage original = m_liveIcon.ConvertToImage();
     wxImage target = icon.ConvertToImage();
-    if ( original.HasAlpha() ){
+    if ( original.HasAlpha() && target.IsOk()
+         && target.GetWidth() == original.GetWidth() && target.GetHeight() == original.GetHeight() ){
         if ( !target.HasAlpha() )
             target.InitAlpha();
-        memcpy( target.GetAlpha(), original.GetAlpha(), w * h );
+        memcpy( target.GetAlpha(), original.GetAlpha(), (size_t)w * h );
         icon = wxBitmap(target);
     }
-    SetToolbarToolBitmaps(i_leftclick_dev_tool_id, &icon, &icon);
+    if ( icon.IsOk() )
+        SetToolbarToolBitmaps(i_leftclick_dev_tool_id, &icon, &icon);
 }
 
 void deviation_pi::SendTrueHeading( double heading )
@@ -570,21 +667,22 @@ wxString deviation_pi::ComputeChecksum( wxString sentence )
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-//(*IdInit(CompasDev1Dialog)
-const long CompasDev1Dialog::ID_LISTCTRLDEV = wxNewId();
-const long CompasDev1Dialog::ID_ADDBUTTON = wxNewId();
-const long CompasDev1Dialog::ID_DELBUTTON = wxNewId();
-const long CompasDev1Dialog::ID_EDITBUTTON = wxNewId();
-const long CompasDev1Dialog::ID_BUTTONSHOW = wxNewId();
-const long CompasDev1Dialog::ID_BUTTONCANCEL = wxNewId();
-const long CompasDev1Dialog::ID_BUTTONCLOSE = wxNewId();
-//*)
-
-BEGIN_EVENT_TABLE(CompasDev1Dialog,wxFrame)
-    //(*EventTable(CompasDev1Dialog)
-    EVT_CLOSE(CompasDev1Dialog::OnCloseWindow)
-    //*)
-END_EVENT_TABLE()
+// Keep a window, made at its natural size, within the screen. On a phone the
+// natural size can be larger than the screen; the list then scrolls.
+static void FitOnScreen(wxTopLevelWindow* win)
+{
+    const wxRect screen = wxGetClientDisplayRect();
+    wxSize size = win->GetSize();
+    size.x = wxMin(size.x, screen.width);
+    size.y = wxMin(size.y, screen.height);
+    wxSize min = win->GetMinSize();
+    win->SetMinSize(wxSize(wxMin(min.x, size.x), wxMin(min.y, size.y)));
+    win->SetSize(size);
+    wxPoint pos = win->GetPosition();
+    pos.x = wxMax(screen.x, wxMin(pos.x, screen.GetRight() - size.x + 1));
+    pos.y = wxMax(screen.y, wxMin(pos.y, screen.GetBottom() - size.y + 1));
+    win->Move(pos);
+}
 
 CompasDev1Dialog::CompasDev1Dialog( wxWindow *parent,
             const wxString &title,
@@ -603,10 +701,10 @@ CompasDev1Dialog::CompasDev1Dialog( wxWindow *parent,
     ShipChoice->SetMinSize( wxSize(DeviationFromDIP(this, 130), -1) );
     CompassChoice->SetMinSize( wxSize(DeviationFromDIP(this, 130), -1) );
     ShowName();
-    Connect(ShipChoice->GetId(),wxEVT_COMMAND_CHOICE_SELECTED,(wxObjectEventFunction)&CompasDev1Dialog::OnShipChoice);
-    Connect(CompassChoice->GetId(),wxEVT_COMMAND_CHOICE_SELECTED,(wxObjectEventFunction)&CompasDev1Dialog::OnCompassChoice);
+    ShipChoice->Bind(wxEVT_CHOICE, &CompasDev1Dialog::OnShipChoice, this);
+    CompassChoice->Bind(wxEVT_CHOICE, &CompasDev1Dialog::OnCompassChoice, this);
     wxButton* NameBtn = new wxButton(this, wxID_ANY, _("Ship/Compass..."));
-    Connect(NameBtn->GetId(),wxEVT_COMMAND_BUTTON_CLICKED,(wxObjectEventFunction)&CompasDev1Dialog::OnNameBtnClick);
+    NameBtn->Bind(wxEVT_BUTTON, &CompasDev1Dialog::OnNameBtnClick, this);
     wxBoxSizer* NameSizer = new wxBoxSizer(wxHORIZONTAL);
     NameSizer->Add(new wxStaticText(this, wxID_ANY, _("Ship name")), 0, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     NameSizer->Add(ShipChoice, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
@@ -614,43 +712,42 @@ CompasDev1Dialog::CompasDev1Dialog( wxWindow *parent,
     NameSizer->Add(CompassChoice, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     NameSizer->Add(NameBtn, 0, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     FlexGridSizer->Add(NameSizer, 0, wxEXPAND);
-    DevListCtrl = new wxListCtrl(this, ID_LISTCTRLDEV, wxDefaultPosition, wxDefaultSize, wxLC_REPORT|wxLC_SINGLE_SEL, wxDefaultValidator, _T("ID_LISTCTRLDEV"));
+    DevListCtrl = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT|wxLC_SINGLE_SEL);
     //DevListCtrl->SetMinSize(wxSize(0,150));
     FlexGridSizer->Add(DevListCtrl, 1, wxALL|wxEXPAND, 5);
     BoxSizerButons = new wxBoxSizer(wxHORIZONTAL);
-    AddBtn = new wxButton(this, ID_ADDBUTTON, _("Add"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_ADDBUTTON"));
+    AddBtn = new wxButton(this, wxID_ANY, _("Add"));
     BoxSizerButons->Add(AddBtn, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
-    DeleteBtn = new wxButton(this, ID_DELBUTTON, _("Delete"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_DELBUTTON"));
+    DeleteBtn = new wxButton(this, wxID_ANY, _("Delete"));
     DeleteBtn->Disable();
     BoxSizerButons->Add(DeleteBtn, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
-    EditBtn = new wxButton(this, ID_EDITBUTTON, _("Edit"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_EDITBUTTON"));
+    EditBtn = new wxButton(this, wxID_ANY, _("Edit"));
     EditBtn->Disable();
     BoxSizerButons->Add(EditBtn, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
-    ShowBtn = new wxButton(this, ID_BUTTONSHOW, _("Show"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_BUTTONSHOW"));    
+    ShowBtn = new wxButton(this, wxID_ANY, _("Show"));
     BoxSizerButons->Add(ShowBtn, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     
-    CancelBtn = new wxButton(this, ID_BUTTONCANCEL, _("Cancel"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_BUTTONCANCEL"));
+    CancelBtn = new wxButton(this, wxID_ANY, _("Cancel"));
     BoxSizerButons->Add(CancelBtn, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     
-    CloseBtn = new wxButton(this, ID_BUTTONCLOSE, _("OK"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_BUTTONCLOSE"));
+    CloseBtn = new wxButton(this, wxID_ANY, _("OK"));
     BoxSizerButons->Add(CloseBtn, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     FlexGridSizer->Add(BoxSizerButons, 1, wxALL|wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
     SetSizer(FlexGridSizer);
     
-    DevListCtrl->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(CompasDev1Dialog::OnConnectionToggleEnableMouse), NULL, this);
-    DevListCtrl->Connect(ID_LISTCTRLDEV, wxEVT_RIGHT_UP, wxMouseEventHandler(CompasDev1Dialog::OnRightDown), NULL ,this );
-    Connect(ID_LISTCTRLDEV,wxEVT_COMMAND_LIST_ITEM_SELECTED,(wxObjectEventFunction)&CompasDev1Dialog::OnDevListCtrlItemSelect);
-    Connect(ID_LISTCTRLDEV,wxEVT_COMMAND_LIST_ITEM_DESELECTED,(wxObjectEventFunction)&CompasDev1Dialog::OnDevListCtrlItemDeselect);
-    Connect(ID_LISTCTRLDEV,wxEVT_COMMAND_LIST_ITEM_ACTIVATED,(wxObjectEventFunction)&CompasDev1Dialog::OnDevListCtrlItemActivated);
-    Connect(ID_ADDBUTTON,wxEVT_COMMAND_BUTTON_CLICKED,(wxObjectEventFunction)&CompasDev1Dialog::OnAddBtnClick);
-    Connect(ID_DELBUTTON,wxEVT_COMMAND_BUTTON_CLICKED,(wxObjectEventFunction)&CompasDev1Dialog::OnDeleteBtnClick);
-    Connect(ID_EDITBUTTON,wxEVT_COMMAND_BUTTON_CLICKED,(wxObjectEventFunction)&CompasDev1Dialog::OnEditBtnClick);
-    Connect(ID_BUTTONSHOW,wxEVT_COMMAND_BUTTON_CLICKED,(wxObjectEventFunction)&CompasDev1Dialog::OnShowBtnClick);
-    Connect(ID_BUTTONCANCEL,wxEVT_COMMAND_BUTTON_CLICKED,(wxObjectEventFunction)&CompasDev1Dialog::OnCancelBtnClick);
-    Connect(ID_BUTTONCLOSE,wxEVT_COMMAND_BUTTON_CLICKED,(wxObjectEventFunction)&CompasDev1Dialog::OnOKBtnClick);
-    Connect(wxEVT_RIGHT_DOWN,(wxObjectEventFunction)&CompasDev1Dialog::OnRightDown);
-    Connect(wxEVT_SIZE,(wxObjectEventFunction)&CompasDev1Dialog::OnResize);
-    Connect(wxID_ANY,wxEVT_CLOSE_WINDOW,(wxObjectEventFunction)&CompasDev1Dialog::OnClose);
+    DevListCtrl->Bind(wxEVT_LEFT_DOWN, &CompasDev1Dialog::OnConnectionToggleEnableMouse, this);
+    DevListCtrl->Bind(wxEVT_RIGHT_UP, &CompasDev1Dialog::OnRightDown, this);
+    DevListCtrl->Bind(wxEVT_LIST_ITEM_SELECTED, &CompasDev1Dialog::OnDevListCtrlItemSelect, this);
+    DevListCtrl->Bind(wxEVT_LIST_ITEM_DESELECTED, &CompasDev1Dialog::OnDevListCtrlItemDeselect, this);
+    DevListCtrl->Bind(wxEVT_LIST_ITEM_ACTIVATED, &CompasDev1Dialog::OnDevListCtrlItemActivated, this);
+    AddBtn->Bind(wxEVT_BUTTON, &CompasDev1Dialog::OnAddBtnClick, this);
+    DeleteBtn->Bind(wxEVT_BUTTON, &CompasDev1Dialog::OnDeleteBtnClick, this);
+    EditBtn->Bind(wxEVT_BUTTON, &CompasDev1Dialog::OnEditBtnClick, this);
+    ShowBtn->Bind(wxEVT_BUTTON, &CompasDev1Dialog::OnShowBtnClick, this);
+    CancelBtn->Bind(wxEVT_BUTTON, &CompasDev1Dialog::OnCancelBtnClick, this);
+    CloseBtn->Bind(wxEVT_BUTTON, &CompasDev1Dialog::OnOKBtnClick, this);
+    Bind(wxEVT_RIGHT_DOWN, &CompasDev1Dialog::OnRightDown, this);
+    Bind(wxEVT_CLOSE_WINDOW, &CompasDev1Dialog::OnClose, this);
     
      wxString columns[] = {_("Do\nuse"),   _("Date/Time"), _("Compass\nCourse"),   _("Compass\nBearing"), _("True\nBearing"), _("Var."), _("Dev.")};
     for (int i = 0; i < 7; ++i) {
@@ -661,25 +758,28 @@ CompasDev1Dialog::CompasDev1Dialog( wxWindow *parent,
         DevListCtrl->InsertColumn(i, col);
     }
 
-    //  Build the image list
-    const int box = DeviationFromDIP(this, 16);
-    wxImageList* imglist = new wxImageList(box, box, TRUE, 1);
-    wxBitmap unchecked_bmp(box, box), checked_bmp(box, box);
+    //  Build the image list: check boxes of the size the platform draws them,
+    //  but at least 16 design pixels, also where it knows no DPI (Android).
+    wxSize box = wxRendererNative::Get().GetCheckBoxSize(this);
+    const int least = DeviationFromDIP(this, 16);
+    box.x = wxMax(box.x, least);
+    box.y = wxMax(box.y, least);
+    wxImageList* imglist = new wxImageList(box.x, box.y, true, 1);
+    wxBitmap unchecked_bmp(box.x, box.y), checked_bmp(box.x, box.y);
     wxMemoryDC renderer_dc;
+    const wxBrush background(DevListCtrl->GetBackgroundColour());
 
     // Unchecked
     renderer_dc.SelectObject(unchecked_bmp);
-    renderer_dc.SetBackground(*wxTheBrushList->FindOrCreateBrush(
-        DevListCtrl->GetBackgroundColour(), wxBRUSHSTYLE_SOLID));
+    renderer_dc.SetBackground(background);
     renderer_dc.Clear();
-    wxRendererNative::Get().DrawCheckBox(this, renderer_dc, wxRect(0, 0, box, box), 0);
+    wxRendererNative::Get().DrawCheckBox(this, renderer_dc, wxRect(box), 0);
 
     // Checked
     renderer_dc.SelectObject(checked_bmp);
-    renderer_dc.SetBackground(*wxTheBrushList->FindOrCreateBrush(
-        DevListCtrl->GetBackgroundColour(), wxBRUSHSTYLE_SOLID));
+    renderer_dc.SetBackground(background);
     renderer_dc.Clear();
-    wxRendererNative::Get().DrawCheckBox(this, renderer_dc, wxRect(0, 0, box, box), wxCONTROL_CHECKED);
+    wxRendererNative::Get().DrawCheckBox(this, renderer_dc, wxRect(box), wxCONTROL_CHECKED);
 
     // Deselect the renderer Object
     renderer_dc.SelectObject(wxNullBitmap);
@@ -691,6 +791,7 @@ CompasDev1Dialog::CompasDev1Dialog( wxWindow *parent,
     DevListCtrl->Refresh();
     
     FillSourceList();
+    FitOnScreen(this);
 }
 
 CompasDev1Dialog::~CompasDev1Dialog()
@@ -847,7 +948,7 @@ void CompasDev1Dialog::OnEditBtnClick(wxCommandEvent& event)
 void CompasDev1Dialog::OnShowBtnClick(wxCommandEvent& event)
 {
     if ( DT_Dlg == NULL ){
-        DT_Dlg = new DevTableDialog(this, wxNewId(), data ) ;
+        DT_Dlg = new DevTableDialog(this, wxID_ANY, data ) ;
         DT_Dlg->Show(true);
     }
     else
@@ -883,6 +984,7 @@ bool CompasDev1Dialog::SelectShipAndCompass()
     const bool ok = pref.ShowModal() == wxID_OK;
     // Also after Cancel: a ship or compass can have been renamed or deleted
     Dev_PI->SaveConfig();
+    Dev_PI->UpdateToolbarTool();
     ShowCompass();
     return ok;
 }
@@ -914,11 +1016,6 @@ void CompasDev1Dialog::OnConnectionToggleEnableMouse(wxMouseEvent& event) {
 void CompasDev1Dialog::OnRightDown(wxMouseEvent& event)
 {
     SelectShipAndCompass();
-}
-void CompasDev1Dialog::OnResize(wxSizeEvent& event)
-{
-    //Layout();
-    //FlexGridSizer->SetSizeHints(this);
 }
 
 
@@ -972,7 +1069,11 @@ void CompasDev1Dialog::FillSourceList(void)
         DevListCtrl->SetColumnWidth(i, width);
         total += width;
     }
-    DevListCtrl->SetMinSize(wxSize(total + DeviationFromDIP(this, 24), DeviationFromDIP(this, 200)));
+    // Room for all columns, but no more than fits on the screen: on a phone
+    // the list scrolls instead.
+    const wxRect screen = wxGetClientDisplayRect();
+    DevListCtrl->SetMinSize(wxSize(wxMin(total + DeviationFromDIP(this, 24), screen.width * 8 / 10),
+                                   wxMin(DeviationFromDIP(this, 200), screen.height * 4 / 10)));
     const wxSize present = GetClientSize();
     FlexGridSizer->SetSizeHints(this);
     const wxSize needed = FlexGridSizer->GetMinSize();
@@ -996,22 +1097,13 @@ void CompasDev1Dialog::UpdateWindows(void)
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-//(*IdInit(DevTableDialog)
-const long DevTableDialog::ID_PANEL1 = wxNewId();
-//*)
-
-BEGIN_EVENT_TABLE(BasicDrawPane, wxPanel)
-
-EVT_PAINT(BasicDrawPane::paintEvent)
- 
-END_EVENT_TABLE()
-
 BasicDrawPane::BasicDrawPane(DevTableDialog* parent, wxWindowID winid, const wxPoint& pos, const wxSize& size,
                 long style, const wxString& name, compass_data* Data) : wxPanel(parent, winid, pos, size, style|wxFULL_REPAINT_ON_RESIZE, name)
 {
     parentdlg = parent;
     
     data = Data;
+    Bind(wxEVT_PAINT, &BasicDrawPane::paintEvent, this);
 }
 BasicDrawPane::~BasicDrawPane()
 {
@@ -1028,25 +1120,8 @@ void BasicDrawPane::paintNow()
     wxClientDC dc(this);
     DoRender(dc, data);
 }
-void BasicDrawPane::DrawTextCenterCenter(wxDC&  dc, wxString text, wxPoint pos)
-{
-//     int width, height;
-//     dc.GetTextExtent(text, &width, &height);
-//     dc.DrawText(text, pos.x- (int) width/2, pos.y - (int) height/2 );
-}
-
-
-BEGIN_EVENT_TABLE(DevTableDialog,wxFrame)
-    //(*EventTable(DevTableDialog)
-    EVT_CLOSE(DevTableDialog::OnCloseWindow)
-    //*)
-END_EVENT_TABLE()
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
-
-const long DevTableDialog::ID_PRINT = wxNewId();
-const long DevTableDialog::ID_PRINTPREV = wxNewId();
-const long DevTableDialog::ID_CLOSE = wxNewId();
 
 DevTableDialog::DevTableDialog(wxWindow* parent,wxWindowID id, compass_data* Data)
 {
@@ -1061,7 +1136,7 @@ DevTableDialog::DevTableDialog(wxWindow* parent,wxWindowID id, compass_data* Dat
     FlexGridSizer1 = new wxFlexGridSizer(2, 1, 0, 0);
     FlexGridSizer1->AddGrowableCol(0);
     FlexGridSizer1->AddGrowableRow(0);
-    Panel1 = new BasicDrawPane(this, ID_PANEL1, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL, _T("ID_PANEL1"), data);
+    Panel1 = new BasicDrawPane(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL, wxPanelNameStr, data);
     
     // The drawing is 848 x 600 and scales with the window. Start at that size,
     // corrected for DPI, or smaller if it does not fit on the display.
@@ -1073,11 +1148,17 @@ DevTableDialog::DevTableDialog(wxWindow* parent,wxWindowID id, compass_data* Dat
     FlexGridSizer1->Add(Panel1, 1, wxALL|wxEXPAND, 5);
 
     BoxSizerButons = new wxBoxSizer(wxHORIZONTAL);
-    CloseBtn = new wxButton(this, ID_CLOSE, _("Close"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_CLOSE"));
-    PrintBtn = new wxButton(this, ID_PRINT, _("Print"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_PRINT"));
-    PrintPrevBtn = new wxButton(this, ID_PRINTPREV, _("Print Preview"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_PRINTPREV"));
+    CloseBtn = new wxButton(this, wxID_ANY, _("Close"));
+    PrintBtn = NULL;
+    PrintPrevBtn = NULL;
+#if DEVIATION_CAN_PRINT
+    PrintBtn = new wxButton(this, wxID_ANY, _("Print"));
+    PrintPrevBtn = new wxButton(this, wxID_ANY, _("Print Preview"));
     BoxSizerButons->Add(PrintPrevBtn, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     BoxSizerButons->Add(PrintBtn, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);    
+    PrintPrevBtn->Bind(wxEVT_BUTTON, &DevTableDialog::OnPrintPreviewBtnClick, this);
+    PrintBtn->Bind(wxEVT_BUTTON, &DevTableDialog::OnPrintBtnClick, this);
+#endif
     BoxSizerButons->Add(CloseBtn, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     
     FlexGridSizer1->Add(BoxSizerButons, 1, wxALL|wxALIGN_RIGHT|wxALIGN_CENTER_VERTICAL, 5);
@@ -1089,11 +1170,10 @@ DevTableDialog::DevTableDialog(wxWindow* parent,wxWindowID id, compass_data* Dat
     Panel1->SetMinSize(wxSize(full.x / 2, full.y / 2));
     FlexGridSizer1->SetSizeHints(this);
     SetSize(start);
+    FitOnScreen(this);
     CentreOnScreen();
-    Connect(ID_PRINTPREV,wxEVT_COMMAND_BUTTON_CLICKED,(wxObjectEventFunction)&DevTableDialog::OnPrintPreviewBtnClick);
-    Connect(ID_PRINT,wxEVT_COMMAND_BUTTON_CLICKED,(wxObjectEventFunction)&DevTableDialog::OnPrintBtnClick);
-    Connect(ID_CLOSE,wxEVT_COMMAND_BUTTON_CLICKED,(wxObjectEventFunction)&DevTableDialog::OnCloseBtnClick); 
-    Connect(wxID_ANY,wxEVT_CLOSE_WINDOW,(wxObjectEventFunction)&DevTableDialog::OnClose);
+    CloseBtn->Bind(wxEVT_BUTTON, &DevTableDialog::OnCloseBtnClick, this);
+    Bind(wxEVT_CLOSE_WINDOW, &DevTableDialog::OnClose, this);
 }
 
 DevTableDialog::~DevTableDialog()
@@ -1104,6 +1184,7 @@ DevTableDialog::~DevTableDialog()
 
 void DevTableDialog::OnPrintBtnClick(wxCommandEvent& event)
 {
+#if DEVIATION_CAN_PRINT
     PrintOnInit();
     
      wxPrintDialogData printDialogData(* g_printData);
@@ -1125,6 +1206,7 @@ void DevTableDialog::OnPrintBtnClick(wxCommandEvent& event)
     {
         (*g_printData) = printer.GetPrintDialogData().GetPrintData();
     }    
+#endif
 }
 void DevTableDialog::OnCloseBtnClick(wxCommandEvent& event)
 {
@@ -1133,6 +1215,7 @@ void DevTableDialog::OnCloseBtnClick(wxCommandEvent& event)
 
 void DevTableDialog::OnPrintPreviewBtnClick(wxCommandEvent& event)
 {
+#if DEVIATION_CAN_PRINT
     PrintOnInit();
         // Pass two printout objects: for preview, and possible printing.
     wxPrintDialogData printDialogData(* g_printData);
@@ -1148,6 +1231,7 @@ void DevTableDialog::OnPrintPreviewBtnClick(wxCommandEvent& event)
     frame->Centre(wxBOTH);
     frame->Initialize();
     frame->Show();
+#endif
 }
 void DevTableDialog::OnClose(wxCloseEvent &event)
 {

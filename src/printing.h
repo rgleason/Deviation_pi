@@ -51,9 +51,15 @@
     #include "wx/log.h"
 #endif
 
-#if !wxUSE_PRINTING_ARCHITECTURE
-    #error "You must set wxUSE_PRINTING_ARCHITECTURE to 1 in setup.h, and recompile the library."
+// Printing needs the wx printing architecture. Qt for Android has no print
+// support, so the deviation table can not be printed there.
+#if wxUSE_PRINTING_ARCHITECTURE && !defined(__OCPN__ANDROID__)
+    #define DEVIATION_CAN_PRINT 1
+#else
+    #define DEVIATION_CAN_PRINT 0
 #endif
+
+#if DEVIATION_CAN_PRINT
 
 #include <ctype.h>
 #include <wx/metafile.h>
@@ -103,5 +109,6 @@ private:
     compass_data* data;
 };
 
+#endif // DEVIATION_CAN_PRINT
 
 #endif //PRINTING_H
