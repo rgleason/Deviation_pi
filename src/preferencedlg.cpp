@@ -29,41 +29,47 @@ PreferenceDlg::PreferenceDlg(wxWindow* parent,wxWindowID id, compass_data* Data 
     GetListOfAvailableShips();
     GetListOfAvailableCompasses(data->shipsname);
     //(*Initialize(PreferenceDlg)
-	wxGridBagSizer* GridBagSizer1;
+	wxFlexGridSizer* GridBagSizer1;
+	wxBoxSizer* MainSizer;
 	wxStdDialogButtonSizer* StdDialogButtonSizer1;
 
 	Create(parent, id, _("Deviation Preference Dialog"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE, _T("id"));
-	GridBagSizer1 = new wxGridBagSizer(0, 0);
+	// No wxGridBagSizer: Android OpenCPN does not export wxDefaultSpan, so the
+	// plugin would not load. A 4-column grid, filled row by row, then the rest.
+	MainSizer = new wxBoxSizer(wxVERTICAL);
+	GridBagSizer1 = new wxFlexGridSizer(0, 4, 0, 0);
 	GridBagSizer1->AddGrowableCol(1);
 	StaticText1 = new wxStaticText(this, wxID_ANY, _("Ship name"));
-	GridBagSizer1->Add(StaticText1, wxGBPosition(0, 0), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
 	ShipsnameBox = new wxComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, ShipsArrayStr,  wxTE_PROCESS_ENTER);
         ShipsnameBox->SetValue( data->shipsname );
         ShipsnameBox->SetMinSize( wxSize(DeviationFromDIP(this, 180), -1) );
-	GridBagSizer1->Add(ShipsnameBox, wxGBPosition(0, 1), wxDefaultSpan, wxALL|wxEXPAND, 5);
 	StaticText2 = new wxStaticText(this, wxID_ANY, _("Compass name"));
-	GridBagSizer1->Add(StaticText2, wxGBPosition(1, 0), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
 	CompassnameBox = new wxComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, CompasArrayStr, wxTE_PROCESS_ENTER);
         CompassnameBox->SetValue( data->compassname );
-	GridBagSizer1->Add(CompassnameBox, wxGBPosition(1, 1), wxDefaultSpan, wxALL|wxEXPAND, 5);
 	StdDialogButtonSizer1 = new wxStdDialogButtonSizer();
 	StdDialogButtonSizer1->AddButton(new wxButton(this, wxID_OK, wxEmptyString));
 	StdDialogButtonSizer1->AddButton(new wxButton(this, wxID_CANCEL, wxEmptyString));
 	StdDialogButtonSizer1->Realize();
-	GridBagSizer1->Add(StdDialogButtonSizer1, wxGBPosition(4, 0), wxGBSpan(1, 4), wxALL|wxEXPAND, 5);
 	SendNmeaCB = new wxCheckBox(this, wxID_ANY, _("Use to send NMEA true north"));
 	SendNmeaCB->SetValue(false);
-	GridBagSizer1->Add(SendNmeaCB, wxGBPosition(2, 0), wxGBSpan(1, 4), wxALL|wxEXPAND, 5);
 	ShowToolbarCB = new wxCheckBox(this, wxID_ANY, _("Show in toolbar"));
 	ShowToolbarCB->SetValue(true);
-	GridBagSizer1->Add(ShowToolbarCB, wxGBPosition(3, 0), wxGBSpan(1, 4), wxALL|wxEXPAND, 5);
-	RenameShipBtn = AddButton(GridBagSizer1, 0, 2, _("Rename..."), &PreferenceDlg::OnRenameShip);
-	DeleteShipBtn = AddButton(GridBagSizer1, 0, 3, _("Delete..."), &PreferenceDlg::OnDeleteShip);
-	RenameCompassBtn = AddButton(GridBagSizer1, 1, 2, _("Rename..."), &PreferenceDlg::OnRenameCompass);
-	DeleteCompassBtn = AddButton(GridBagSizer1, 1, 3, _("Delete..."), &PreferenceDlg::OnDeleteCompass);
-	SetSizer(GridBagSizer1);
-	GridBagSizer1->Fit(this);
-	GridBagSizer1->SetSizeHints(this);
+	const int lbl = wxALL|wxALIGN_CENTER_VERTICAL;
+	GridBagSizer1->Add(StaticText1, 0, lbl, 5);
+	GridBagSizer1->Add(ShipsnameBox, 0, wxALL|wxEXPAND, 5);
+	RenameShipBtn = AddButton(GridBagSizer1, _("Rename..."), &PreferenceDlg::OnRenameShip);
+	DeleteShipBtn = AddButton(GridBagSizer1, _("Delete..."), &PreferenceDlg::OnDeleteShip);
+	GridBagSizer1->Add(StaticText2, 0, lbl, 5);
+	GridBagSizer1->Add(CompassnameBox, 0, wxALL|wxEXPAND, 5);
+	RenameCompassBtn = AddButton(GridBagSizer1, _("Rename..."), &PreferenceDlg::OnRenameCompass);
+	DeleteCompassBtn = AddButton(GridBagSizer1, _("Delete..."), &PreferenceDlg::OnDeleteCompass);
+	MainSizer->Add(GridBagSizer1, 0, wxEXPAND);
+	MainSizer->Add(SendNmeaCB, 0, wxALL|wxEXPAND, 5);
+	MainSizer->Add(ShowToolbarCB, 0, wxALL|wxEXPAND, 5);
+	MainSizer->Add(StdDialogButtonSizer1, 0, wxALL|wxEXPAND, 5);
+	SetSizer(MainSizer);
+	MainSizer->Fit(this);
+	MainSizer->SetSizeHints(this);
     
     ShowToolbarCB->SetValue(data->ShowToolbarBtn);
     SendNmeaCB->SetValue(data->SendNMEA);
@@ -87,11 +93,11 @@ PreferenceDlg::~PreferenceDlg()
 }
 
 
-wxButton* PreferenceDlg::AddButton(wxGridBagSizer* sizer, int row, int col, const wxString& label,
+wxButton* PreferenceDlg::AddButton(wxSizer* sizer, const wxString& label,
                                    void (PreferenceDlg::*handler)(wxCommandEvent&))
 {
     wxButton* button = new wxButton(this, wxID_ANY, label);
-    sizer->Add(button, wxGBPosition(row, col), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
+    sizer->Add(button, 0, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     button->Bind(wxEVT_BUTTON, handler, this);
     return button;
 }

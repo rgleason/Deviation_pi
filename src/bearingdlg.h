@@ -32,7 +32,6 @@
 #include <wx/datectrl.h>
 #include <wx/dateevt.h>
 #include <wx/timectrl.h>
-#include <wx/gbsizer.h>
 #include <wx/valnum.h>
 #include "spa.h"
 #include "SharedStuff.h"

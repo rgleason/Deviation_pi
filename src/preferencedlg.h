@@ -28,7 +28,6 @@
   #include "wx/wx.h"
 #endif //precompiled headers
 
-#include <wx/gbsizer.h>
 #include "SharedStuff.h"
 #include "readwritexml.h"
 
@@ -73,7 +72,7 @@ class PreferenceDlg: public wxDialog
         void ShowNames(const wxString& ship, const wxString& compass);
         void UpdateButtons();
         size_t CompassCount(const wxString& shipsname);
-        wxButton* AddButton(wxGridBagSizer* sizer, int row, int col, const wxString& label,
+        wxButton* AddButton(wxSizer* sizer, const wxString& label,
                             void (PreferenceDlg::*handler)(wxCommandEvent&));
 
         wxButton* RenameShipBtn;

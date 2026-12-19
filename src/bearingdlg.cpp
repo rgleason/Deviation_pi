@@ -88,7 +88,7 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
     DEV_value = Mess->deviation;
     Remarks_value = wxEmptyString;
 	wxFlexGridSizer* FlexGridSizer1;
-	wxGridBagSizer* GridBagSizer1;
+	wxFlexGridSizer* GridBagSizer1;
 	wxStdDialogButtonSizer* StdDialogButtonSizer1;
 	wxStaticBoxSizer* StaticBoxSizer1;
 
@@ -116,24 +116,22 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
     }
     HintText->SetMinSize( wxSize(DeviationFromDIP(this, 320), hintHeight) );
     FlexGridSizer1->Add(HintText, 0, wxLEFT|wxRIGHT|wxEXPAND, 10);
-	GridBagSizer1 = new wxGridBagSizer(0, 0);
+	// wxGridBagSizer is not usable on Android: OpenCPN there does not export
+	// wxDefaultSpan, so the plugin would not even load. Fill a 3-column grid
+	// row by row instead; the widgets are added further down, in row order.
+	GridBagSizer1 = new wxFlexGridSizer(0, 3, 0, 0);
 	GridBagSizer1->AddGrowableCol(0);
 	GridBagSizer1->AddGrowableRow(5);
 	StaticText1 = new wxStaticText(this, wxID_ANY, _("Date/Time"), wxDefaultPosition, wxDefaultSize, 0);
-	GridBagSizer1->Add(StaticText1, wxGBPosition(0, 0), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
 	DPickerCtrl = new wxDatePickerCtrl(this, wxID_ANY, wxDefaultDateTime, wxDefaultPosition, wxDefaultSize, wxDP_DEFAULT|wxDP_SHOWCENTURY, wxDefaultValidator);
-	GridBagSizer1->Add(DPickerCtrl, wxGBPosition(0, 1), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
 	TPickerCtrl = new wxTimePickerCtrl(this, wxID_ANY, wxDefaultDateTime, wxDefaultPosition, wxDefaultSize, wxTP_DEFAULT, wxDefaultValidator);
-	GridBagSizer1->Add(TPickerCtrl, wxGBPosition(0, 2), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
 	wxArrayString aSb;
     aSb.Insert(_("Compass bearing"), devCOMPASBEARING);
     aSb.Insert(_("Righthand bearing"), devRIGHTHANDBEARING);
     BearingChoice = new wxChoice (this, wxID_ANY, wxDefaultPosition, wxDefaultSize, aSb, 0, wxDefaultValidator);
     BearingChoice->SetSelection( 0);    
-	GridBagSizer1->Add(BearingChoice, wxGBPosition(2, 0), wxDefaultSpan, wxALL|wxEXPAND, 5);
     
     StaticText2 = new wxStaticText(this, wxID_ANY, _("Compass Course"), wxDefaultPosition, wxDefaultSize, 0);
-	GridBagSizer1->Add(StaticText2, wxGBPosition(1, 0), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
         // Allow floating point numbers from 0 to 360 with 1 decimal
         // digits only and handle empty string as 0 by default.
     wxFloatingPointValidator<float>  val_TB(1, &TB_value );
@@ -141,55 +139,63 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
     wxFloatingPointValidator<float>  val_CC(1, &CC_value );
         val_CC.SetRange(0, 360);
     CompassCourseCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_CC);
-    GridBagSizer1->Add(CompassCourseCtrl, wxGBPosition(1, 1), wxDefaultSpan, wxALL|wxEXPAND, 5);
 	TrueBearingCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_TB);
-	GridBagSizer1->Add(TrueBearingCtrl, wxGBPosition(3, 1), wxDefaultSpan, wxALL|wxEXPAND, 5);
     wxFloatingPointValidator<float>  val_CB(1, &CB_value );
         val_CB.SetRange(0, 360);
 	CompassBearingCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_CB);
-	GridBagSizer1->Add(CompassBearingCtrl, wxGBPosition(2, 1), wxDefaultSpan, wxALL|wxEXPAND, 5);
     
 	
     
-    StaticText9 = new wxStaticText(this, wxID_ANY, _("Variation"), wxDefaultPosition, wxDefaultSize, 0);
-	GridBagSizer1->Add(StaticText9, wxGBPosition(4, 0), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
+    wxStaticText* VariationLabel = new wxStaticText(this, wxID_ANY, _("Variation"), wxDefaultPosition, wxDefaultSize, 0);
     wxFloatingPointValidator<float>  val_VAR(1, &VAR_value );
         val_VAR.SetRange(-180, 180);
 	VariationCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_VAR);
-    GridBagSizer1->Add(VariationCtrl, wxGBPosition(4, 1), wxDefaultSpan, wxALL|wxEXPAND, 5);
     StaticText9 = new wxStaticText(this, wxID_ANY, _T("\u00B0"), wxDefaultPosition, wxDefaultSize, 0);
-	GridBagSizer1->Add(StaticText9, wxGBPosition(4, 2), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     StaticText10= new wxStaticText(this, wxID_ANY, _("Deviation"), wxDefaultPosition,wxDefaultSize, 0);
-	GridBagSizer1->Add(StaticText10, wxGBPosition(5, 0), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
 	StaticText11= new wxStaticText(this, wxID_ANY, _T("0.0"), wxDefaultPosition,wxDefaultSize, 0);
-	GridBagSizer1->Add(StaticText11, wxGBPosition(5, 1), wxGBSpan(1, 2), wxALL|wxALIGN_CENTER_VERTICAL, 5);
     
     // The result stands out: larger than the dialog's own text, whatever its size
     StaticText11->SetFont(StaticText11->GetFont().Scaled(1.6f).Bold());
     
 	StaticText7 = new wxStaticText(this, wxID_ANY, _T("\u00B0"), wxDefaultPosition, wxDefaultSize, 0);
-	GridBagSizer1->Add(StaticText7, wxGBPosition(3, 2), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
 	StaticText5 = new wxStaticText(this, wxID_ANY, _T("\u00B0"), wxDefaultPosition, wxDefaultSize, 0);
-	GridBagSizer1->Add(StaticText5, wxGBPosition(2, 2), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
 	StaticText3 = new wxStaticText(this, wxID_ANY, _T("\u00B0"), wxDefaultPosition, wxDefaultSize, 0);
-	GridBagSizer1->Add(StaticText3, wxGBPosition(1, 2), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
 	StaticText6 = new wxStaticText(this, wxID_ANY, _("True Bearing"), wxDefaultPosition, wxDefaultSize, 0);
-	GridBagSizer1->Add(StaticText6, wxGBPosition(3, 0), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     
     StaticText12 = new wxStaticText(this, wxID_ANY, _("Remarks"), wxDefaultPosition, wxDefaultSize, 0);
-	GridBagSizer1->Add(StaticText12, wxGBPosition(6, 0), wxDefaultSpan, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     
     RemarksCtr = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE, wxTextValidator(wxFILTER_NONE, &Remarks_value));
-    GridBagSizer1->Add(RemarksCtr, wxGBPosition(6, 1),  wxGBSpan(1, 2), wxALL|wxEXPAND, 5);
     
 	StdDialogButtonSizer1 = new wxStdDialogButtonSizer();
 	StdDialogButtonSizer1->AddButton(new wxButton(this, wxID_OK, wxEmptyString));
 	StdDialogButtonSizer1->AddButton(new wxButton(this, wxID_CANCEL, wxEmptyString));
 	StdDialogButtonSizer1->Realize();
     
-        GridBagSizer1->Add(StdDialogButtonSizer1, wxGBPosition(7, 1), wxGBSpan(1, 2), wxALL|wxEXPAND, 5);
     
+	const int lbl = wxALL|wxALIGN_CENTER_VERTICAL;
+	GridBagSizer1->Add(StaticText1, 0, lbl, 5);
+	GridBagSizer1->Add(DPickerCtrl, 0, lbl, 5);
+	GridBagSizer1->Add(TPickerCtrl, 0, lbl, 5);
+	GridBagSizer1->Add(StaticText2, 0, lbl, 5);
+	GridBagSizer1->Add(CompassCourseCtrl, 0, wxALL|wxEXPAND, 5);
+	GridBagSizer1->Add(StaticText3, 0, lbl, 5);
+	GridBagSizer1->Add(BearingChoice, 0, wxALL|wxEXPAND, 5);
+	GridBagSizer1->Add(CompassBearingCtrl, 0, wxALL|wxEXPAND, 5);
+	GridBagSizer1->Add(StaticText5, 0, lbl, 5);
+	GridBagSizer1->Add(StaticText6, 0, lbl, 5);
+	GridBagSizer1->Add(TrueBearingCtrl, 0, wxALL|wxEXPAND, 5);
+	GridBagSizer1->Add(StaticText7, 0, lbl, 5);
+	GridBagSizer1->Add(VariationLabel, 0, lbl, 5);
+	GridBagSizer1->Add(VariationCtrl, 0, wxALL|wxEXPAND, 5);
+	GridBagSizer1->Add(StaticText9, 0, lbl, 5);
+	GridBagSizer1->Add(StaticText10, 0, lbl, 5);
+	GridBagSizer1->Add(StaticText11, 0, lbl, 5);
+	GridBagSizer1->AddSpacer(0);
+	GridBagSizer1->Add(StaticText12, 0, lbl, 5);
+	GridBagSizer1->Add(RemarksCtr, 0, wxALL|wxEXPAND, 5);
+	GridBagSizer1->AddSpacer(0);
 	FlexGridSizer1->Add(GridBagSizer1, 1, wxALL|wxEXPAND, 5);
+	FlexGridSizer1->Add(StdDialogButtonSizer1, 0, wxALL|wxEXPAND, 5);
 	SetSizer(FlexGridSizer1);
     FlexGridSizer1->Fit(this);
     FlexGridSizer1->SetSizeHints(this);
