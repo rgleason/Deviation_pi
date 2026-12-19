@@ -105,6 +105,7 @@ class BearingDlg: public wxDialog
         void OnTextCtrlEnter(wxCommandEvent& event);
         //void OnChoiceCtrlEnter(wxCommandEvent& event);
         void OnOKBtnClick(wxCommandEvent& event);
+        void OnHelpBtnClick(wxCommandEvent& event);
         void OnNumberEdited(wxCommandEvent& event);
         virtual bool Show(bool show = true);
     public:

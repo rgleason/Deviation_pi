@@ -6,6 +6,7 @@ src/preferencedlg.cpp
 src/compass.cpp
 src/printing.cpp
 src/report.cpp
+src/helpdlg.cpp
 src/bearingdlg.cpp
 src/icons.cpp
 src/deviation_pi.h
@@ -16,6 +17,7 @@ src/preferencedlg.h
 src/compass.h
 src/printing.h
 src/report.h
+src/helpdlg.h
 src/bearingdlg.h
 src/icons.h
 src/DpiCompat.h

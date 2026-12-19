@@ -25,6 +25,7 @@
 #include <wx/statline.h>
 #include <wx/settings.h>
 #include "DpiCompat.h"
+#include "helpdlg.h"
 #include "deviation_pi.h"
 
 BearingDlg* B_Dlg;
@@ -235,8 +236,12 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
 	wxStdDialogButtonSizer* StdDialogButtonSizer1 = new wxStdDialogButtonSizer();
 	StdDialogButtonSizer1->AddButton(new wxButton(this, wxID_OK, wxEmptyString));
 	StdDialogButtonSizer1->AddButton(new wxButton(this, wxID_CANCEL, wxEmptyString));
+	wxButton* HelpBtn = new wxButton(this, wxID_HELP, wxEmptyString);
+	HelpBtn->SetToolTip(_("What to enter, the formulas, and when to use a righthand bearing"));
+	StdDialogButtonSizer1->AddButton(HelpBtn);
 	StdDialogButtonSizer1->Realize();
-	MainSizer->Add(StdDialogButtonSizer1, 0, wxALL|wxALIGN_RIGHT, 2 * gap);
+	// Help at the left, OK and Cancel at the right
+	MainSizer->Add(StdDialogButtonSizer1, 0, wxALL|wxEXPAND, 2 * gap);
 
 	SetSizer(MainSizer);
 	MainSizer->Fit(this);
@@ -253,6 +258,7 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
     TrueBearingCtrl->Bind(wxEVT_TEXT, &BearingDlg::OnNumberEdited, this);
     VariationCtrl->Bind(wxEVT_TEXT, &BearingDlg::OnNumberEdited, this);
     Bind(wxEVT_BUTTON, &BearingDlg::OnOKBtnClick, this, wxID_OK);
+    Bind(wxEVT_BUTTON, &BearingDlg::OnHelpBtnClick, this, wxID_HELP);
     TPickerCtrl->Bind(wxEVT_TIME_CHANGED, &BearingDlg::OnTimeSelect, this);
     DPickerCtrl->Bind(wxEVT_DATE_CHANGED, &BearingDlg::OnTimeSelect, this);
 	//*)
@@ -456,6 +462,12 @@ void BearingDlg::OnOKBtnClick(wxCommandEvent& event)
     }
     else
         wxMessageBox(_("Error Values entered are not valid"));
+}
+
+void BearingDlg::OnHelpBtnClick(wxCommandEvent& event)
+{
+    BearingHelpDlg help(this);
+    help.ShowModal();
 }
 
 // Nothing may be left empty

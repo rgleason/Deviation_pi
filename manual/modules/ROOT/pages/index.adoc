@@ -72,7 +72,62 @@ the lights, instruments, autopilot or engine on and off. If it does, the table
 is only valid for the situation in which you made it.
 ====
 
-=== 3. How the deviation is calculated
+=== 3. Enter a bearing
+
+Click *Add* in the list of bearings for a new bearing, or select one and click
+*Edit*. Click *Help* in the form for a short version of this section.
+
+The form has the method at the top, then two sections: *Observation*, what
+you read on board, and *Chart*, what the chart or the plugin says. The
+deviation is calculated below them while you type.
+
+Method:: How the true bearing is found. The grey text under it says what to
+do. See <<_2_make_a_deviation_table,Make a deviation table>> for the four
+methods.
+Date/Time:: When the bearing was taken. While the form is open it follows the
+clock or the GPS. Change it to keep your own time. The sun methods use it.
+Compass Course:: The heading of the boat on the steering compass at the moment
+of the bearing. An electronic compass that sends HDG fills it in.
+Measured as:: *Compass bearing* or *Righthand bearing*, see below.
+Bearing:: The number that you read.
+True Bearing:: The true direction of the mark, from the chart. The sun
+methods and _Bearing from Route_ fill it in.
+Variation:: Filled in from the WMM plugin, or from OpenCPN without it. You
+can type over it. *West is negative*: 14 degrees west is `-14`.
+Deviation:: Calculated, can not be typed. `---` means that a value is still
+missing.
+Remarks:: Free text, for example the name of the mark.
+
+*OK* asks for any value that is still empty. Above 30 degrees of deviation it
+asks you to check the bearing: that is mostly a typing error or the wrong sign
+of the variation.
+
+As soon as you type a number, course and time stop changing: they belong to
+the moment of the bearing. Variation and true bearing are still filled in if
+you left them empty.
+
+==== Compass bearing or righthand bearing
+
+Compass bearing:: The direction of the mark read on the compass itself, for
+example with a sighting vane or azimuth ring on the steering compass, or the
+shadow of its pin.
+Righthand bearing:: The angle to the mark *clockwise from the bow*, from 0 to
+360 degrees: dead ahead is 0, abeam to starboard 90, astern 180, abeam to port
+270. It is measured against the boat, with a pelorus or a bearing ring set to
+the heading, or by having the mark dead ahead or exactly abeam. The plugin
+adds the compass course to get the compass bearing.
+
+Use a righthand bearing:
+
+* *to make the table of the steering compass with a pelorus.* A hand bearing
+compass has a deviation of its own, which changes with where you stand. Its
+bearings do not give the deviation of the steering compass. A righthand
+bearing plus the course on the steering compass does.
+* *when you steer straight at a mark or into a leading line.* The righthand
+bearing is then 0. With _Bearing from Route_ the plugin fills in the 0.
+* *when the mark is exactly abeam*: 90 or 270.
+
+=== 4. How the deviation is calculated
 
 ----
 Deviation = True Bearing - Variation - Compass Bearing
@@ -80,10 +135,24 @@ Deviation = True Bearing - Variation - Compass Bearing
 
 The result is converted to a value between -180 and +180 degrees.
 
+For a righthand bearing the compass bearing is calculated first:
+
+----
+Compass Bearing = Righthand Bearing + Compass Course   (minus 360 above 360)
+----
+
 Example: true bearing 98.3, variation 2.8 east, compass bearing 92.5.
 
 ----
 Deviation = 98.3 - 2.8 - 92.5 = +3.0 degrees (east)
+----
+
+Example with a righthand bearing: compass course 90, righthand bearing 2
+(the mark is just right of the bow), true bearing 96, variation 14 east.
+
+----
+Compass Bearing = 2 + 90 = 92
+Deviation = 96 - 14 - 92 = -10.0 degrees (west)
 ----
 
 Compass Course (CC):: The direction in which the boat is heading, read from
@@ -115,7 +184,7 @@ south, D on the headings halfway between those, and E on all four.
 One wrong bearing therefore changes the whole table. Five bearings is the
 minimum in theory; use at least 8, spread around the compass.
 
-=== 4. Values and options
+=== 5. Values and options
 
 [cols="2,2,4",options="header"]
 |===
@@ -144,7 +213,19 @@ compass that sends HDG. Switch it on only when the table is complete:
 True heading = compass heading + Variation + Deviation from the curve
 ----
 
-=== 5. FAQ
+=== 6. Print and save
+
+The buttons are under the deviation table, in the window that *Show* opens.
+
+Print Preview, Print:: Prints on A4 landscape: page 1 is the deviation table,
+the next pages list the bearings with date, method, courses, bearings,
+variation, deviation and remarks. Bearings without a tick are printed grey.
+Choose the pages in the print dialog. Not available on Android.
+Save...:: Saves the same pages as a PDF file, or as PNG images when the name
+ends in `.png` (`name.png`, `name-2.png`, ...). On Android this is the way to
+get a paper copy: share or print the PDF from another app.
+
+=== 7. FAQ
 
 Will this plugin help determine the deviation, or is it just for making the corrections? Will the compass indications include deviation with the assumption we are using a magnetic compass rather than a GPS compass?::
 * The plan is both. For a regular compass it will help to make a
