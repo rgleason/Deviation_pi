@@ -54,9 +54,9 @@ static wxString FitText(wxDC& dc, wxString text, int width)
 {
     text.Replace(_T("\r"), wxEmptyString);
     text.Replace(_T("\n"), _T(" "));
-    if ( dc.GetTextExtent(text).x <= width ) return text;
+    if ( TextExtent(dc, text).x <= width ) return text;
     const wxString dots = _T("...");
-    while ( !text.IsEmpty() && dc.GetTextExtent(text + dots).x > width )
+    while ( !text.IsEmpty() && TextExtent(dc, text + dots).x > width )
         text.RemoveLast();
     return text + dots;
 }
@@ -73,7 +73,7 @@ static void DrawCell(wxDC& dc, const Column& column, int top, int height, const 
 {
     const int padding = 3;
     const wxString shown = FitText(dc, text, column.width - 2 * padding);
-    const wxSize size = dc.GetTextExtent(shown);
+    const wxSize size = TextExtent(dc, shown);
     int x = column.left + padding;
     if ( column.centered ) x = column.left + (column.width - size.x) / 2;
     dc.DrawText(shown, x, top + (height - size.y) / 2);
@@ -100,7 +100,7 @@ static void DrawBearingsPage(wxDC& dc, compass_data* data, int page)
     wxFont shipFont = FitFont(dc, *wxNORMAL_FONT, 2 * (ROW_HEIGHT - 4)).Bold();
     dc.SetFont(shipFont);
     dc.DrawText(data->shipsname, MARGIN, 8);
-    const int titleBottom = 8 + dc.GetCharHeight();
+    const int titleBottom = 8 + CharHeight(dc);
     dc.SetFont(textFont);
     dc.DrawText(_("Compass") + _T(": ") + data->compassname, MARGIN, titleBottom + 2);
 
@@ -108,13 +108,13 @@ static void DrawBearingsPage(wxDC& dc, compass_data* data, int page)
     headingFont.MakeBold();
     dc.SetFont(headingFont);
     const wxString title = _("Bearings");
-    dc.DrawText(title, right - dc.GetTextExtent(title).x, titleBottom + 2);
+    dc.DrawText(title, right - TextExtent(dc, title).x, titleBottom + 2);
 
     // Column headings
     dc.SetPen(*wxBLACK_PEN);
     for ( int c = 0; c < count; c++ )
     {
-        const wxSize size = dc.GetMultiLineTextExtent(columns[c].heading);
+        const wxSize size = TextExtent(dc, columns[c].heading);
         int x = columns[c].left + 3;
         if ( columns[c].centered ) x = columns[c].left + (columns[c].width - size.x) / 2;
         dc.DrawText(columns[c].heading, x, HEADER_TOP + HEADER_HEIGHT - 3 - size.y);
@@ -155,7 +155,7 @@ static void DrawBearingsPage(wxDC& dc, compass_data* data, int page)
     const wxString printed = _("Date:") + wxDateTime::Now().Format(_T(" %d-%m-%Y"));
     dc.DrawText(printed, MARGIN, FOOTER_TOP);
     const wxString pageText = wxString::Format(_("Page %d of %d"), page, ReportPageCount(data));
-    dc.DrawText(pageText, right - dc.GetTextExtent(pageText).x, FOOTER_TOP);
+    dc.DrawText(pageText, right - TextExtent(dc, pageText).x, FOOTER_TOP);
 }
 
 void DrawReportPage(wxDC& dc, compass_data* data, int page)

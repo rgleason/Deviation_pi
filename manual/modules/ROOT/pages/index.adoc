@@ -36,7 +36,7 @@ compass name.
 image::guide-names.png[Ship and compass names,639]
 . Steady the boat on a heading, click *Add*, and choose a method:
 +
-image::guide-bearing-form.png[Enter a bearing,496]
+image::guide-bearing-form.png[Enter a bearing,413]
 +
 Bearing::: Take a bearing of a mark, and type its true bearing from the chart.
 Sun bearing::: Take a bearing of the sun. Its true bearing is calculated.
@@ -105,6 +105,10 @@ of the variation.
 As soon as you type a number, course and time stop changing: they belong to
 the moment of the bearing. Variation and true bearing are still filled in if
 you left them empty.
+
+*Help* opens a summary of this section, with the formulas:
+
+image::guide-bearing-help.png[Help for the bearing form,533]
 
 ==== Compass bearing or righthand bearing
 

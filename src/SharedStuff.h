@@ -112,6 +112,9 @@ public:
 void DoRender(wxDC &dc, compass_data* Data );
 void DrawDeviationTable(wxDC &dc, compass_data* Data );
 wxFont FitFont(wxDC &dc, wxFont font, int maxHeight);
+double TextFactor(const wxFont& font);
+wxSize TextExtent(wxDC &dc, const wxString& text);
+int CharHeight(wxDC &dc);
 void DrawTextCenterCenter(wxDC &dc, wxString text, wxPoint pos);
 void CalcSqueredDev( compass_data* Data);
 double GetDeviation(double CompassCourse, compass_data* Data);

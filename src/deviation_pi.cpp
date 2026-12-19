@@ -946,10 +946,64 @@ void CompasDev1Dialog::OnEditBtnClick(wxCommandEvent& event)
         BearingsChanged();
 }
 
+// Puts win next to the rectangle beside, so that it does not cover it: right,
+// left, below or above, the first where it fits. Where it fits nowhere, it is
+// made smaller, down to its minimum size, in the side with the most room.
+static void PlaceBeside(wxTopLevelWindow* win, const wxRect& beside, int gap)
+{
+    const wxRect screen = wxGetClientDisplayRect();
+    const wxSize min = win->GetMinSize();
+    wxSize size = win->GetSize();
+
+    // The room on every side, as rectangles
+    const wxRect sides[] = {
+        wxRect(wxPoint(beside.GetRight() + 1 + gap, screen.y), wxPoint(screen.GetRight(), screen.GetBottom())),
+        wxRect(wxPoint(screen.x, screen.y), wxPoint(beside.x - 1 - gap, screen.GetBottom())),
+        wxRect(wxPoint(screen.x, beside.GetBottom() + 1 + gap), wxPoint(screen.GetRight(), screen.GetBottom())),
+        wxRect(wxPoint(screen.x, screen.y), wxPoint(screen.GetRight(), beside.y - 1 - gap)),
+    };
+    int best = -1;
+    for ( int i = 0; i < 4 && best < 0; i++ )
+        if ( sides[i].width >= size.x && sides[i].height >= size.y ) best = i;
+    if ( best < 0 )
+    {
+        // Nowhere at full size: the side where the most of it can be shown
+        long most = -1;
+        for ( int i = 0; i < 4; i++ )
+        {
+            const long w = wxMin(sides[i].width, size.x), h = wxMin(sides[i].height, size.y);
+            const long area = (w > 0 && h > 0) ? w * h : 0;
+            if ( area > most ) { most = area; best = i; }
+        }
+        size.x = wxMax(min.x, wxMin(size.x, sides[best].width));
+        size.y = wxMax(min.y, wxMin(size.y, sides[best].height));
+        win->SetSize(size);
+    }
+
+    const wxRect side = sides[best];
+    wxPoint pos;
+    if ( best <= 1 )    // right or left: at the height of the list
+    {
+        pos.x = best == 0 ? side.x : side.GetRight() + 1 - size.x;
+        pos.y = beside.y;
+    }
+    else                // below or above: at the left of the list
+    {
+        pos.x = beside.x;
+        pos.y = best == 2 ? side.y : side.GetBottom() + 1 - size.y;
+    }
+    // Keep it on the screen
+    pos.x = wxMax(screen.x, wxMin(pos.x, screen.GetRight() + 1 - size.x));
+    pos.y = wxMax(screen.y, wxMin(pos.y, screen.GetBottom() + 1 - size.y));
+    win->Move(pos);
+}
+
 void CompasDev1Dialog::OnShowBtnClick(wxCommandEvent& event)
 {
     if ( DT_Dlg == NULL ){
         DT_Dlg = new DevTableDialog(this, wxID_ANY, data ) ;
+        // Beside the list, so that its buttons stay free
+        PlaceBeside(DT_Dlg, GetScreenRect(), DeviationFromDIP(this, 4));
         DT_Dlg->Show(true);
     }
     else
@@ -1126,16 +1180,39 @@ BasicDrawPane::~BasicDrawPane()
 {
 }
   
+// On wxQt, draw in a bitmap first: text is measured in a bitmap there (see
+// TextFactor), and a window can draw text at another size than a bitmap.
+static void RenderTo(wxDC& dc, wxWindow* win, compass_data* data)
+{
+#ifdef __WXQT__
+    const wxSize size = win->GetClientSize();
+    if ( size.x <= 0 || size.y <= 0 ) return;
+    wxBitmap bitmap(size.x, size.y, 24);
+    wxMemoryDC memory;
+    memory.SelectObject(bitmap);
+    memory.SetBackground(wxBrush(win->GetBackgroundColour()));
+    memory.Clear();
+    memory.SetTextForeground(*wxBLACK);
+    memory.SetPen(*wxBLACK_PEN);
+    DoRender(memory, data);
+    memory.SelectObject(wxNullBitmap);
+    dc.DrawBitmap(bitmap, 0, 0);
+#else
+    wxUnusedVar(win);
+    DoRender(dc, data);
+#endif
+}
+
 void BasicDrawPane::paintEvent(wxPaintEvent & evt)
 {
     wxPaintDC dc(this);
-    DoRender(dc, data);
+    RenderTo(dc, this, data);
 }
  
 void BasicDrawPane::paintNow()
 {
     wxClientDC dc(this);
-    DoRender(dc, data);
+    RenderTo(dc, this, data);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////

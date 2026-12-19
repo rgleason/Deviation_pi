@@ -20,6 +20,7 @@
 #include "SharedStuff.h"
 #include <math.h>
 #include <utility>
+#include <map>
 #include "readwritexml.h"
 #include "icons.h"
 
@@ -127,9 +128,78 @@ double SolarAzimuth( wxDateTime dt, double latitude, double longitude)
     return 0;
 }
 
+// wxQt (Android) measures text with a QFontMetrics of the bare font, which
+// does not draw at the size it measures: on the Tab S9 FE the text came out
+// about twice as large as measured, so it ran over the table. Measure how
+// large text really is drawn, once per font: draw a sample in a bitmap and
+// compare the width of the ink with the width that wx reports. Elsewhere the
+// measurement is right, and the factor is 1.
+double TextFactor(const wxFont& font)
+{
+#ifdef __WXQT__
+    static std::map<wxString, double> cache;
+    const wxString key = wxString::Format(_T("%d/%d/%d/%d"), font.GetPointSize(),
+        (int)font.GetWeight(), (int)font.GetStyle(), (int)font.GetFamily());
+    std::map<wxString, double>::const_iterator known = cache.find(key);
+    if ( known != cache.end() ) return known->second;
+
+    const wxString sample = _T("MMMMMMMMMM");
+    wxBitmap probe(8, 8, 24);
+    wxMemoryDC dc;
+    dc.SelectObject(probe);
+    dc.SetFont(font);
+    const wxSize reported = dc.GetTextExtent(sample);
+    double factor = 1.0;
+    if ( reported.x > 0 && reported.y > 0 )
+    {
+        // Room for text up to 3 times as large as reported
+        const int margin = 10;
+        wxBitmap bitmap(reported.x * 3 + 2 * margin, reported.y * 3 + 2 * margin, 24);
+        dc.SelectObject(bitmap);
+        dc.SetBackground(*wxWHITE_BRUSH);
+        dc.Clear();
+        dc.SetFont(font);
+        dc.SetTextForeground(*wxBLACK);
+        dc.DrawText(sample, margin, margin);
+        dc.SelectObject(wxNullBitmap);
+        const wxImage image = bitmap.ConvertToImage();
+        int left = -1, right = -1;
+        for ( int x = 0; x < image.GetWidth(); x++ )
+            for ( int y = 0; y < image.GetHeight(); y++ )
+                if ( image.GetRed(x, y) < 128 )
+                {
+                    if ( left < 0 ) left = x;
+                    right = x;
+                    break;
+                }
+        if ( left >= 0 )
+            factor = wxMax(0.25, wxMin(3.0, (right - left + 1) / (double)reported.x));
+    }
+    dc.SelectObject(wxNullBitmap);
+    cache[key] = factor;
+    return factor;
+#else
+    wxUnusedVar(font);
+    return 1.0;
+#endif
+}
+
+// The size of text as it is drawn in this dc, in logical units
+wxSize TextExtent(wxDC &dc, const wxString& text)
+{
+    const wxSize size = dc.GetMultiLineTextExtent(text);
+    const double factor = TextFactor(dc.GetFont());
+    return wxSize(wxRound(size.x * factor), wxRound(size.y * factor));
+}
+
+int CharHeight(wxDC &dc)
+{
+    return wxRound(dc.GetCharHeight() * TextFactor(dc.GetFont()));
+}
+
 void DrawTextCenterCenter(wxDC &dc, wxString text, wxPoint pos)
 {
-    wxSize sz = dc.GetMultiLineTextExtent(text);
+    wxSize sz = TextExtent(dc, text);
     dc.DrawText(text, pos.x- (int)sz.x/2, pos.y - (int)sz.y/2 );
 }
 
@@ -144,17 +214,8 @@ double least(double a, double b)
 // The largest font no taller than maxHeight in this dc, in logical units
 wxFont FitFont(wxDC &dc, wxFont font, int maxHeight)
 {
-#ifdef __WXQT__
-    // wxQt measures text without the scale of the dc and the density of the
-    // screen, but Qt draws it with both: a fitted point size comes out about
-    // twice too large on Android. A size in pixels is in logical units, and
-    // is scaled together with everything else that is drawn.
-    font.SetPixelSize( wxSize(0, wxMax(1, maxHeight * 3 / 4)) );
     dc.SetFont(font);
-    return font;
-#endif
-    dc.SetFont(font);
-    while ( dc.GetCharHeight() > maxHeight && font.GetPointSize() > 1 )
+    while ( CharHeight(dc) > maxHeight && font.GetPointSize() > 1 )
     {
         font.SetPointSize( font.GetPointSize() - 1 );
         dc.SetFont(font);
@@ -166,7 +227,7 @@ wxFont FitFont(wxDC &dc, wxFont font, int maxHeight)
         wxFont larger = font;
         larger.SetPointSize( font.GetPointSize() + 1 );
         dc.SetFont(larger);
-        if ( dc.GetCharHeight() > maxHeight ) break;
+        if ( CharHeight(dc) > maxHeight ) break;
         font = larger;
     }
     dc.SetFont(font);
