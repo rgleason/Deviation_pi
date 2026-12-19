@@ -159,8 +159,8 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
 	wxBoxSizer* WhenSizer = new wxBoxSizer(wxHORIZONTAL);
 	DPickerCtrl = new wxDatePickerCtrl(this, wxID_ANY, wxDefaultDateTime, wxDefaultPosition, wxDefaultSize, wxDP_DEFAULT|wxDP_SHOWCENTURY, wxDefaultValidator);
 	TPickerCtrl = new wxTimePickerCtrl(this, wxID_ANY, wxDefaultDateTime, wxDefaultPosition, wxDefaultSize, wxTP_DEFAULT, wxDefaultValidator);
-	WhenSizer->Add(DPickerCtrl, 1, wxRIGHT|wxALIGN_CENTER_VERTICAL, gap);
-	WhenSizer->Add(TPickerCtrl, 1, wxALIGN_CENTER_VERTICAL);
+	WhenSizer->Add(DPickerCtrl, 1, wxRIGHT|wxEXPAND, gap);
+	WhenSizer->Add(TPickerCtrl, 1, wxEXPAND);
 	Form->Add(WhenSizer, 0, wxALL|wxEXPAND, gap);
 	Form->AddSpacer(0);
 
@@ -242,6 +242,12 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
 	StdDialogButtonSizer1->Realize();
 	// Help at the left, OK and Cancel at the right
 	MainSizer->Add(StdDialogButtonSizer1, 0, wxALL|wxEXPAND, 2 * gap);
+
+	// wxQt (Android) gives the date and time pickers almost no height: they
+	// showed as a thin line. Make them as high as the other fields.
+	const int fieldHeight = wxMax(CompassCourseCtrl->GetBestSize().y, GetCharHeight() + DeviationFromDIP(this, 8));
+	DPickerCtrl->SetMinSize(wxSize(wxMax(DPickerCtrl->GetBestSize().x, fieldWidth), wxMax(DPickerCtrl->GetBestSize().y, fieldHeight)));
+	TPickerCtrl->SetMinSize(wxSize(wxMax(TPickerCtrl->GetBestSize().x, fieldWidth), wxMax(TPickerCtrl->GetBestSize().y, fieldHeight)));
 
 	SetSizer(MainSizer);
 	MainSizer->Fit(this);

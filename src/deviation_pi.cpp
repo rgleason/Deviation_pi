@@ -1001,10 +1001,15 @@ static void PlaceBeside(wxTopLevelWindow* win, const wxRect& beside, int gap)
 void CompasDev1Dialog::OnShowBtnClick(wxCommandEvent& event)
 {
     if ( DT_Dlg == NULL ){
+        // Logged step by step: Show froze OpenCPN on Android in 0.1.77
+        wxLogMessage(_T("deviation_pi: Show: creating the table window"));
         DT_Dlg = new DevTableDialog(this, wxID_ANY, data ) ;
         // Beside the list, so that its buttons stay free
         PlaceBeside(DT_Dlg, GetScreenRect(), DeviationFromDIP(this, 4));
+        wxLogMessage(_T("deviation_pi: Show: placed at %d,%d size %d x %d"),
+                     DT_Dlg->GetPosition().x, DT_Dlg->GetPosition().y, DT_Dlg->GetSize().x, DT_Dlg->GetSize().y);
         DT_Dlg->Show(true);
+        wxLogMessage(_T("deviation_pi: Show: shown"));
     }
     else
     {
@@ -1206,7 +1211,12 @@ static void RenderTo(wxDC& dc, wxWindow* win, compass_data* data)
 void BasicDrawPane::paintEvent(wxPaintEvent & evt)
 {
     wxPaintDC dc(this);
+    static int logged = 0;
+    const bool log = logged < 2;     // the first paints only
+    if ( log ) wxLogMessage(_T("deviation_pi: table: drawing %d x %d"), GetClientSize().x, GetClientSize().y);
     RenderTo(dc, this, data);
+    if ( log ) wxLogMessage(_T("deviation_pi: table: drawn"));
+    logged++;
 }
  
 void BasicDrawPane::paintNow()

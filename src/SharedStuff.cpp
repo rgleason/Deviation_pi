@@ -130,53 +130,66 @@ double SolarAzimuth( wxDateTime dt, double latitude, double longitude)
 
 // wxQt (Android) measures text with a QFontMetrics of the bare font, which
 // does not draw at the size it measures: on the Tab S9 FE the text came out
-// about twice as large as measured, so it ran over the table. Measure how
-// large text really is drawn, once per font: draw a sample in a bitmap and
-// compare the width of the ink with the width that wx reports. Elsewhere the
+// about twice as large as measured, so it ran over the table. That is a
+// fixed ratio, so it is measured once: draw a sample in a bitmap and compare
+// the width of the ink with the width that wx reports. Elsewhere the
 // measurement is right, and the factor is 1.
 double TextFactor(const wxFont& font)
 {
 #ifdef __WXQT__
-    static std::map<wxString, double> cache;
-    const wxString key = wxString::Format(_T("%d/%d/%d/%d"), font.GetPointSize(),
-        (int)font.GetWeight(), (int)font.GetStyle(), (int)font.GetFamily());
-    std::map<wxString, double>::const_iterator known = cache.find(key);
-    if ( known != cache.end() ) return known->second;
+    wxUnusedVar(font);
+    static double factor = 0.0;
+    if ( factor > 0.0 ) return factor;
+    factor = 1.0;
 
+    wxFont sample_font = *wxNORMAL_FONT;
+    sample_font.SetPointSize(16);
     const wxString sample = _T("MMMMMMMMMM");
     wxBitmap probe(8, 8, 24);
     wxMemoryDC dc;
     dc.SelectObject(probe);
-    dc.SetFont(font);
+    dc.SetFont(sample_font);
     const wxSize reported = dc.GetTextExtent(sample);
-    double factor = 1.0;
+    dc.SelectObject(wxNullBitmap);
+    int drawn = 0;
     if ( reported.x > 0 && reported.y > 0 )
     {
-        // Room for text up to 3 times as large as reported
+        // Room for text up to 3 times as large as reported, but bounded
         const int margin = 10;
-        wxBitmap bitmap(reported.x * 3 + 2 * margin, reported.y * 3 + 2 * margin, 24);
+        const int width = wxMin(reported.x * 3 + 2 * margin, 3000);
+        const int height = wxMin(reported.y * 3 + 2 * margin, 600);
+        wxBitmap bitmap(width, height, 24);
         dc.SelectObject(bitmap);
         dc.SetBackground(*wxWHITE_BRUSH);
         dc.Clear();
-        dc.SetFont(font);
+        dc.SetFont(sample_font);
         dc.SetTextForeground(*wxBLACK);
         dc.DrawText(sample, margin, margin);
         dc.SelectObject(wxNullBitmap);
         const wxImage image = bitmap.ConvertToImage();
+        const unsigned char* rgb = image.GetData();
         int left = -1, right = -1;
-        for ( int x = 0; x < image.GetWidth(); x++ )
+        if ( rgb )
             for ( int y = 0; y < image.GetHeight(); y++ )
-                if ( image.GetRed(x, y) < 128 )
-                {
-                    if ( left < 0 ) left = x;
-                    right = x;
-                    break;
-                }
+            {
+                const unsigned char* row = rgb + (size_t)y * image.GetWidth() * 3;
+                for ( int x = 0; x < image.GetWidth(); x++ )
+                    if ( row[3 * x] < 128 )
+                    {
+                        if ( left < 0 || x < left ) left = x;
+                        if ( x > right ) right = x;
+                    }
+            }
         if ( left >= 0 )
-            factor = wxMax(0.25, wxMin(3.0, (right - left + 1) / (double)reported.x));
+        {
+            drawn = right - left + 1;
+            const double measured = drawn / (double)reported.x;
+            // Only a plausible ratio: anything else is a failed measurement
+            if ( measured >= 0.4 && measured <= 3.0 ) factor = measured;
+        }
     }
-    dc.SelectObject(wxNullBitmap);
-    cache[key] = factor;
+    wxLogMessage(_T("deviation_pi: text is drawn %.2f times the size wx measures (reported %d, drawn %d px)"),
+                 factor, reported.x, drawn);
     return factor;
 #else
     wxUnusedVar(font);
