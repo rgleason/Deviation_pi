@@ -22,6 +22,8 @@
 #include <cmath>
 #include <wx/math.h>
 #include <wx/numformatter.h>
+#include <wx/statline.h>
+#include <wx/settings.h>
 #include "DpiCompat.h"
 #include "deviation_pi.h"
 
@@ -87,118 +89,158 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
     UpdatesStarted = false;
     DEV_value = Mess->deviation;
     Remarks_value = wxEmptyString;
-	wxFlexGridSizer* FlexGridSizer1;
-	wxFlexGridSizer* GridBagSizer1;
-	wxStdDialogButtonSizer* StdDialogButtonSizer1;
-	wxStaticBoxSizer* StaticBoxSizer1;
-
+	// A form in sections: what was done, what was read, what the chart says,
+	// and the result. Labels right-aligned in one column, units after the
+	// fields. Plain bold headings instead of static boxes, which wxQt (Android)
+	// does not lay out reliably. No wxGridBagSizer: Android OpenCPN does not
+	// export wxDefaultSpan, and the plugin would not load.
 	Create(parent, id, _("Bearing"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE, _T("id"));
-	FlexGridSizer1 = new wxFlexGridSizer(0, 1, 0, 0);
-	StaticBoxSizer1 = new wxStaticBoxSizer(wxHORIZONTAL, this, _("Methode"));
-    wxArrayString aS;
-    aS.Insert(_("Bearing"), devBEARING);
-    aS.Insert(_("Sun bearing"), devSUN_BEARING);
-    aS.Insert(_("Sun bearing shadowline"), devSUN_SHADOW);
-    //aS.Insert(_("Bearing from Route"), devBEARING_FROM_ROUTE);
-    
-    Choice = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, aS, 0, wxDefaultValidator);
- 	Choice->SetSelection( devBEARING );
-	StaticBoxSizer1->Add(Choice, 1, wxALL|wxEXPAND, 5);
-	FlexGridSizer1->Add(StaticBoxSizer1, 1, wxALL|wxEXPAND, 5);
-    HintText = new wxStaticText(this, wxID_ANY, wxEmptyString);
-    // Make room for the longest text, so the window keeps its size
-    int hintHeight = 0;
-    for ( int i = devBEARING; i <= devBEARING_FROM_ROUTE; i++ )
-    {
-        HintText->SetLabel( HintFor(i) );
-        HintText->Wrap( DeviationFromDIP(this, 320) );
-        hintHeight = wxMax( hintHeight, HintText->GetBestSize().y );
-    }
-    HintText->SetMinSize( wxSize(DeviationFromDIP(this, 320), hintHeight) );
-    FlexGridSizer1->Add(HintText, 0, wxLEFT|wxRIGHT|wxEXPAND, 10);
-	// wxGridBagSizer is not usable on Android: OpenCPN there does not export
-	// wxDefaultSpan, so the plugin would not even load. Fill a 3-column grid
-	// row by row instead; the widgets are added further down, in row order.
-	GridBagSizer1 = new wxFlexGridSizer(0, 3, 0, 0);
-	GridBagSizer1->AddGrowableCol(0);
-	GridBagSizer1->AddGrowableRow(5);
-	StaticText1 = new wxStaticText(this, wxID_ANY, _("Date/Time"), wxDefaultPosition, wxDefaultSize, 0);
+	const int gap = DeviationFromDIP(this, 5);
+	const int fieldWidth = DeviationFromDIP(this, 110);
+	const int labelFlags = wxALIGN_RIGHT|wxALIGN_CENTER_VERTICAL|wxALL;
+
+	wxBoxSizer* MainSizer = new wxBoxSizer(wxVERTICAL);
+	wxFlexGridSizer* Form = new wxFlexGridSizer(0, 3, 0, 0);
+	Form->AddGrowableCol(1);
+
+	// Bold heading at the start of a section, over the whole row
+	wxFont headingFont = GetFont().Bold();
+	auto AddHeading = [&](const wxString& text) {
+		wxStaticText* heading = new wxStaticText(this, wxID_ANY, text);
+		heading->SetFont(headingFont);
+		Form->Add(heading, 0, wxLEFT|wxRIGHT|wxTOP|wxALIGN_LEFT, gap);
+		Form->AddSpacer(0);
+		Form->AddSpacer(0);
+	};
+	auto AddLabel = [&](const wxString& text) -> wxStaticText* {
+		wxStaticText* label = new wxStaticText(this, wxID_ANY, text);
+		Form->Add(label, 0, labelFlags, gap);
+		return label;
+	};
+	auto AddUnit = [&](const wxString& text) -> wxStaticText* {
+		wxStaticText* unit = new wxStaticText(this, wxID_ANY, text);
+		Form->Add(unit, 0, wxALIGN_LEFT|wxALIGN_CENTER_VERTICAL|wxTOP|wxBOTTOM|wxRIGHT, gap);
+		return unit;
+	};
+	const wxString degree = _T("\u00B0");
+
+	// Method, with what to do under it
+	AddLabel(_("Method"));
+	wxArrayString aS;
+	aS.Insert(_("Bearing"), devBEARING);
+	aS.Insert(_("Sun bearing"), devSUN_BEARING);
+	aS.Insert(_("Sun bearing shadowline"), devSUN_SHADOW);
+	//aS.Insert(_("Bearing from Route"), devBEARING_FROM_ROUTE);
+	Choice = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, aS, 0, wxDefaultValidator);
+	Choice->SetSelection( devBEARING );
+	Form->Add(Choice, 0, wxALL|wxEXPAND, gap);
+	Form->AddSpacer(0);
+
+	// The hint under the method, in the field column
+	Form->AddSpacer(0);
+	HintText = new wxStaticText(this, wxID_ANY, wxEmptyString);
+	HintText->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
+	// Make room for the longest text, so the window keeps its size
+	int hintHeight = 0;
+	for ( int i = devBEARING; i <= devBEARING_FROM_ROUTE; i++ )
+	{
+		HintText->SetLabel( HintFor(i) );
+		HintText->Wrap( DeviationFromDIP(this, 280) );
+		hintHeight = wxMax( hintHeight, HintText->GetBestSize().y );
+	}
+	HintText->SetMinSize( wxSize(DeviationFromDIP(this, 280), hintHeight) );
+	Form->Add(HintText, 0, wxLEFT|wxRIGHT|wxBOTTOM|wxEXPAND, gap);
+	Form->AddSpacer(0);
+
+	// Observation: when, the ship's course, and the bearing that was read
+	AddHeading(_("Observation"));
+	StaticText1 = AddLabel(_("Date/Time"));
+	wxBoxSizer* WhenSizer = new wxBoxSizer(wxHORIZONTAL);
 	DPickerCtrl = new wxDatePickerCtrl(this, wxID_ANY, wxDefaultDateTime, wxDefaultPosition, wxDefaultSize, wxDP_DEFAULT|wxDP_SHOWCENTURY, wxDefaultValidator);
 	TPickerCtrl = new wxTimePickerCtrl(this, wxID_ANY, wxDefaultDateTime, wxDefaultPosition, wxDefaultSize, wxTP_DEFAULT, wxDefaultValidator);
+	WhenSizer->Add(DPickerCtrl, 1, wxRIGHT|wxALIGN_CENTER_VERTICAL, gap);
+	WhenSizer->Add(TPickerCtrl, 1, wxALIGN_CENTER_VERTICAL);
+	Form->Add(WhenSizer, 0, wxALL|wxEXPAND, gap);
+	Form->AddSpacer(0);
+
+	// Allow floating point numbers from 0 to 360 with 1 decimal
+	// digits only and handle empty string as 0 by default.
+	wxFloatingPointValidator<float>  val_TB(1, &TB_value );
+	    val_TB.SetRange(0, 360);
+	wxFloatingPointValidator<float>  val_CC(1, &CC_value );
+	    val_CC.SetRange(0, 360);
+	wxFloatingPointValidator<float>  val_CB(1, &CB_value );
+	    val_CB.SetRange(0, 360);
+	wxFloatingPointValidator<float>  val_VAR(1, &VAR_value );
+	    val_VAR.SetRange(-180, 180);
+
+	StaticText2 = AddLabel(_("Compass Course"));
+	CompassCourseCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_CC);
+	CompassCourseCtrl->SetMinSize( wxSize(fieldWidth, -1) );
+	Form->Add(CompassCourseCtrl, 0, wxALL|wxEXPAND, gap);
+	StaticText3 = AddUnit(degree);
+
+	AddLabel(_("Measured as"));
 	wxArrayString aSb;
-    aSb.Insert(_("Compass bearing"), devCOMPASBEARING);
-    aSb.Insert(_("Righthand bearing"), devRIGHTHANDBEARING);
-    BearingChoice = new wxChoice (this, wxID_ANY, wxDefaultPosition, wxDefaultSize, aSb, 0, wxDefaultValidator);
-    BearingChoice->SetSelection( 0);    
-    
-    StaticText2 = new wxStaticText(this, wxID_ANY, _("Compass Course"), wxDefaultPosition, wxDefaultSize, 0);
-        // Allow floating point numbers from 0 to 360 with 1 decimal
-        // digits only and handle empty string as 0 by default.
-    wxFloatingPointValidator<float>  val_TB(1, &TB_value );
-        val_TB.SetRange(0, 360);
-    wxFloatingPointValidator<float>  val_CC(1, &CC_value );
-        val_CC.SetRange(0, 360);
-    CompassCourseCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_CC);
-	TrueBearingCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_TB);
-    wxFloatingPointValidator<float>  val_CB(1, &CB_value );
-        val_CB.SetRange(0, 360);
+	aSb.Insert(_("Compass bearing"), devCOMPASBEARING);
+	aSb.Insert(_("Righthand bearing"), devRIGHTHANDBEARING);
+	BearingChoice = new wxChoice (this, wxID_ANY, wxDefaultPosition, wxDefaultSize, aSb, 0, wxDefaultValidator);
+	BearingChoice->SetSelection( 0);
+	BearingChoice->SetToolTip(_("A righthand bearing is measured clockwise from the bow"));
+	Form->Add(BearingChoice, 0, wxALL|wxEXPAND, gap);
+	Form->AddSpacer(0);
+
+	AddLabel(_("Bearing"));
 	CompassBearingCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_CB);
-    
-	
-    
-    wxStaticText* VariationLabel = new wxStaticText(this, wxID_ANY, _("Variation"), wxDefaultPosition, wxDefaultSize, 0);
-    wxFloatingPointValidator<float>  val_VAR(1, &VAR_value );
-        val_VAR.SetRange(-180, 180);
+	Form->Add(CompassBearingCtrl, 0, wxALL|wxEXPAND, gap);
+	StaticText5 = AddUnit(degree);
+
+	// Chart: the true direction of the same mark, and the variation
+	AddHeading(_("Chart"));
+	StaticText6 = AddLabel(_("True Bearing"));
+	TrueBearingCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_TB);
+	Form->Add(TrueBearingCtrl, 0, wxALL|wxEXPAND, gap);
+	StaticText7 = AddUnit(degree);
+
+	AddLabel(_("Variation"));
 	VariationCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_VAR);
-    StaticText9 = new wxStaticText(this, wxID_ANY, _T("\u00B0"), wxDefaultPosition, wxDefaultSize, 0);
-    StaticText10= new wxStaticText(this, wxID_ANY, _("Deviation"), wxDefaultPosition,wxDefaultSize, 0);
-	StaticText11= new wxStaticText(this, wxID_ANY, _T("0.0"), wxDefaultPosition,wxDefaultSize, 0);
-    
-    // The result stands out: larger than the dialog's own text, whatever its size
-    StaticText11->SetFont(StaticText11->GetFont().Scaled(1.6f).Bold());
-    
-	StaticText7 = new wxStaticText(this, wxID_ANY, _T("\u00B0"), wxDefaultPosition, wxDefaultSize, 0);
-	StaticText5 = new wxStaticText(this, wxID_ANY, _T("\u00B0"), wxDefaultPosition, wxDefaultSize, 0);
-	StaticText3 = new wxStaticText(this, wxID_ANY, _T("\u00B0"), wxDefaultPosition, wxDefaultSize, 0);
-	StaticText6 = new wxStaticText(this, wxID_ANY, _("True Bearing"), wxDefaultPosition, wxDefaultSize, 0);
-    
-    StaticText12 = new wxStaticText(this, wxID_ANY, _("Remarks"), wxDefaultPosition, wxDefaultSize, 0);
-    
-    RemarksCtr = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE, wxTextValidator(wxFILTER_NONE, &Remarks_value));
-    
-	StdDialogButtonSizer1 = new wxStdDialogButtonSizer();
+	VariationCtrl->SetToolTip(_("Negative if it is west"));
+	Form->Add(VariationCtrl, 0, wxALL|wxEXPAND, gap);
+	StaticText9 = AddUnit(degree);
+
+	MainSizer->Add(Form, 0, wxALL|wxEXPAND, gap);
+
+	// The result, set apart and large
+	MainSizer->Add(new wxStaticLine(this), 0, wxLEFT|wxRIGHT|wxEXPAND, 2 * gap);
+	wxBoxSizer* ResultSizer = new wxBoxSizer(wxHORIZONTAL);
+	StaticText10= new wxStaticText(this, wxID_ANY, _("Deviation"));
+	StaticText10->SetFont(headingFont);
+	ResultSizer->Add(StaticText10, 0, wxALL|wxALIGN_CENTER_VERTICAL, gap);
+	StaticText11= new wxStaticText(this, wxID_ANY, _T("0.0"));
+	// The result stands out: larger than the dialog's own text, whatever its size
+	StaticText11->SetFont(StaticText11->GetFont().Scaled(1.6f).Bold());
+	ResultSizer->Add(StaticText11, 0, wxALL|wxALIGN_CENTER_VERTICAL, gap);
+	ResultSizer->Add(new wxStaticText(this, wxID_ANY, degree), 0, wxTOP|wxBOTTOM|wxRIGHT|wxALIGN_CENTER_VERTICAL, gap);
+	MainSizer->Add(ResultSizer, 0, wxALL|wxALIGN_CENTER_HORIZONTAL, gap);
+	MainSizer->Add(new wxStaticLine(this), 0, wxLEFT|wxRIGHT|wxEXPAND, 2 * gap);
+
+	// Remarks, over the whole width
+	StaticText12 = new wxStaticText(this, wxID_ANY, _("Remarks"));
+	StaticText12->SetFont(headingFont);
+	MainSizer->Add(StaticText12, 0, wxLEFT|wxRIGHT|wxTOP, 2 * gap);
+	RemarksCtr = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE, wxTextValidator(wxFILTER_NONE, &Remarks_value));
+	RemarksCtr->SetMinSize( wxSize(-1, 3 * GetCharHeight() + 2 * gap) );
+	MainSizer->Add(RemarksCtr, 1, wxALL|wxEXPAND, 2 * gap);
+
+	wxStdDialogButtonSizer* StdDialogButtonSizer1 = new wxStdDialogButtonSizer();
 	StdDialogButtonSizer1->AddButton(new wxButton(this, wxID_OK, wxEmptyString));
 	StdDialogButtonSizer1->AddButton(new wxButton(this, wxID_CANCEL, wxEmptyString));
 	StdDialogButtonSizer1->Realize();
-    
-    
-	const int lbl = wxALL|wxALIGN_CENTER_VERTICAL;
-	GridBagSizer1->Add(StaticText1, 0, lbl, 5);
-	GridBagSizer1->Add(DPickerCtrl, 0, lbl, 5);
-	GridBagSizer1->Add(TPickerCtrl, 0, lbl, 5);
-	GridBagSizer1->Add(StaticText2, 0, lbl, 5);
-	GridBagSizer1->Add(CompassCourseCtrl, 0, wxALL|wxEXPAND, 5);
-	GridBagSizer1->Add(StaticText3, 0, lbl, 5);
-	GridBagSizer1->Add(BearingChoice, 0, wxALL|wxEXPAND, 5);
-	GridBagSizer1->Add(CompassBearingCtrl, 0, wxALL|wxEXPAND, 5);
-	GridBagSizer1->Add(StaticText5, 0, lbl, 5);
-	GridBagSizer1->Add(StaticText6, 0, lbl, 5);
-	GridBagSizer1->Add(TrueBearingCtrl, 0, wxALL|wxEXPAND, 5);
-	GridBagSizer1->Add(StaticText7, 0, lbl, 5);
-	GridBagSizer1->Add(VariationLabel, 0, lbl, 5);
-	GridBagSizer1->Add(VariationCtrl, 0, wxALL|wxEXPAND, 5);
-	GridBagSizer1->Add(StaticText9, 0, lbl, 5);
-	GridBagSizer1->Add(StaticText10, 0, lbl, 5);
-	GridBagSizer1->Add(StaticText11, 0, lbl, 5);
-	GridBagSizer1->AddSpacer(0);
-	GridBagSizer1->Add(StaticText12, 0, lbl, 5);
-	GridBagSizer1->Add(RemarksCtr, 0, wxALL|wxEXPAND, 5);
-	GridBagSizer1->AddSpacer(0);
-	FlexGridSizer1->Add(GridBagSizer1, 1, wxALL|wxEXPAND, 5);
-	FlexGridSizer1->Add(StdDialogButtonSizer1, 0, wxALL|wxEXPAND, 5);
-	SetSizer(FlexGridSizer1);
-    FlexGridSizer1->Fit(this);
-    FlexGridSizer1->SetSizeHints(this);
+	MainSizer->Add(StdDialogButtonSizer1, 0, wxALL|wxALIGN_RIGHT, 2 * gap);
+
+	SetSizer(MainSizer);
+	MainSizer->Fit(this);
+	MainSizer->SetSizeHints(this);
 	Layout();
     CopyMessObjToDlg();
     ShowHint();
@@ -303,7 +345,7 @@ wxString BearingDlg::HintFor(int methode)
 void BearingDlg::ShowHint()
 {
     HintText->SetLabel( HintFor(Choice->GetSelection()) );
-    HintText->Wrap( DeviationFromDIP(this, 320) );
+    HintText->Wrap( DeviationFromDIP(this, 280) );
 }
 
 bool BearingDlg::IsRouteMethode()
