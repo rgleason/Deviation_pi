@@ -87,23 +87,16 @@
 bool PrintOnInit() ;
 int PrintOnExit();
 
-// Defines a new printout class to print our document
+// Prints the report: the deviation table, then the bearings
 class MyPrintout: public wxPrintout
 {
 public:
-    MyPrintout( compass_data *Data, const wxString &title = wxT("My printout") )
+    MyPrintout( compass_data *Data, const wxString &title = _("Compass deviation") )
         : wxPrintout(title) { data = Data; }
 
-    virtual bool OnPrintPage(int page);// wxOVERRIDE;
-    virtual bool HasPage(int page);// wxOVERRIDE;
-    virtual bool OnBeginDocument(int startPage, int endPage);// wxOVERRIDE;
-    virtual void GetPageInfo(int *minPage, int *maxPage, int *selPageFrom, int *selPageTo);// wxOVERRIDE;
-
-    void DrawPageOne();
-    void DrawPageTwo();
-
-    // Writes a header on a page. Margin units are in millimetres.
-    bool WritePageHeader(wxPrintout *printout, wxDC *dc, const wxString& text, float mmToLogical);
+    virtual bool OnPrintPage(int page);
+    virtual bool HasPage(int page);
+    virtual void GetPageInfo(int *minPage, int *maxPage, int *selPageFrom, int *selPageTo);
 
 private:
     compass_data* data;

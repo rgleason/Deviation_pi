@@ -141,35 +141,64 @@ double least(double a, double b)
         return b;
 }
 
+// The largest font no taller than maxHeight in this dc, in logical units
+wxFont FitFont(wxDC &dc, wxFont font, int maxHeight)
+{
+#ifdef __WXQT__
+    // wxQt measures text without the scale of the dc and the density of the
+    // screen, but Qt draws it with both: a fitted point size comes out about
+    // twice too large on Android. A size in pixels is in logical units, and
+    // is scaled together with everything else that is drawn.
+    font.SetPixelSize( wxSize(0, wxMax(1, maxHeight * 3 / 4)) );
+    dc.SetFont(font);
+    return font;
+#endif
+    dc.SetFont(font);
+    while ( dc.GetCharHeight() > maxHeight && font.GetPointSize() > 1 )
+    {
+        font.SetPointSize( font.GetPointSize() - 1 );
+        dc.SetFont(font);
+    }
+    // Paper and saved files have another resolution than the screen: also
+    // make the text larger if it is too small for the layout.
+    while ( font.GetPointSize() < 72 )
+    {
+        wxFont larger = font;
+        larger.SetPointSize( font.GetPointSize() + 1 );
+        dc.SetFont(larger);
+        if ( dc.GetCharHeight() > maxHeight ) break;
+        font = larger;
+    }
+    dc.SetFont(font);
+    return font;
+}
+
 void DoRender(wxDC &dc, compass_data* Data )
 {
-    compass_data* data = Data;   
-    int j;
     wxCoord w, h;
     dc.GetSize(&w, &h);
     double scaleX = (double)(w-10) / (double)(848.0 );
     double scaleY = (double)(h-10) / (double)(600.0 );
 
     dc.SetUserScale(least(scaleX, scaleY), least(scaleX, scaleY));
+    DrawDeviationTable(dc, Data);
+}
 
+// The table, the graph and the terms, in a space of 848 x 600
+void DrawDeviationTable(wxDC &dc, compass_data* Data )
+{
+    compass_data* data = Data;
+    int j = 0;
     int CenterY = (int) 848 / 2;
     int BorderLR = 10;
     int LeftLeftPage = BorderLR;
     int RightLeftPage = CenterY - BorderLR;
     int LeftPageWidth = RightLeftPage - LeftLeftPage;
-    dc.SetFont(*wxNORMAL_FONT);
-    wxFont stdFont= dc.GetFont();
     // Fit the text to the line spacing, whatever the DPI of this dc is.
-    while ( dc.GetCharHeight() > 18 && stdFont.GetPointSize() > 1 )
-    {
-        stdFont.SetPointSize( stdFont.GetPointSize() - 1 );
-        dc.SetFont(stdFont);
-    }
+    wxFont stdFont = FitFont(dc, *wxNORMAL_FONT, 17);
     
-    wxFont stdFontSm= stdFont;
-    stdFontSm.MakeSmaller();
-    wxFont ShipFont = stdFont;
-    ShipFont.SetPointSize( stdFont.GetPointSize()*2 );
+    wxFont stdFontSm = FitFont(dc, *wxNORMAL_FONT, 14);
+    wxFont ShipFont = FitFont(dc, *wxNORMAL_FONT, 34);
 
     dc.SetFont(ShipFont); 
     DrawTextCenterCenter(dc, data->shipsname, wxPoint(300 ,30));
@@ -293,8 +322,7 @@ void DoRender(wxDC &dc, compass_data* Data )
         if (Data->vec[i]->enabled) used++;
     if ( used < 6 )
     {
-        wxFont WarningFont = stdFont;
-        WarningFont.SetPointSize( stdFont.GetPointSize()*3 );
+        wxFont WarningFont = FitFont(dc, *wxNORMAL_FONT, 50);
         dc.SetFont(WarningFont);
         DrawTextCenterCenter(dc, _("You don't have enough\n bearings entered \nConsider this output as \nNOT valid"), wxPoint(300, 300) );
         dc.SetFont(stdFont);

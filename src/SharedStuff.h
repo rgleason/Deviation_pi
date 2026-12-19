@@ -110,6 +110,9 @@ public:
 
 
 void DoRender(wxDC &dc, compass_data* Data );
+void DrawDeviationTable(wxDC &dc, compass_data* Data );
+wxFont FitFont(wxDC &dc, wxFont font, int maxHeight);
+void DrawTextCenterCenter(wxDC &dc, wxString text, wxPoint pos);
 void CalcSqueredDev( compass_data* Data);
 double GetDeviation(double CompassCourse, compass_data* Data);
 double SolarAzimuth( wxDateTime dt, double latitude, double longitude);

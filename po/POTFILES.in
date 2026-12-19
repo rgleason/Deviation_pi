@@ -5,6 +5,7 @@ src/readwritexml.cpp
 src/preferencedlg.cpp
 src/compass.cpp
 src/printing.cpp
+src/report.cpp
 src/bearingdlg.cpp
 src/icons.cpp
 src/deviation_pi.h
@@ -14,6 +15,7 @@ src/readwritexml.h
 src/preferencedlg.h
 src/compass.h
 src/printing.h
+src/report.h
 src/bearingdlg.h
 src/icons.h
 src/DpiCompat.h

@@ -53,6 +53,7 @@
 #include "SharedStuff.h"
 #include "spa.h"
 #include "printing.h"
+#include "report.h"
 #include "icons.h"
 #include "DpiCompat.h"
 
@@ -1059,13 +1060,29 @@ void CompasDev1Dialog::FillSourceList(void)
         DevListCtrl->SetItem(itemIndex, 6, tmp);
     }
 
-    // Make every column wide enough for its header and for its contents
+    // Make every column wide enough for its header and for its contents.
+    // Measured as well: wxQt (Android) sizes columns without their headers,
+    // which were cut off there.
     int total = 0;
+    const int padding = DeviationFromDIP(this, 16);
     for (int i = 0; i < DevListCtrl->GetColumnCount(); i++) {
         DevListCtrl->SetColumnWidth(i, wxLIST_AUTOSIZE_USEHEADER);
         int width = DevListCtrl->GetColumnWidth(i);
         DevListCtrl->SetColumnWidth(i, wxLIST_AUTOSIZE);
         width = wxMax(width, DevListCtrl->GetColumnWidth(i));
+        wxListItem col;
+        col.SetMask(wxLIST_MASK_TEXT);
+        DevListCtrl->GetColumn(i, col);
+        int measured = DevListCtrl->GetTextExtent(col.GetText()).x;
+        for (int row = 0; row < DevListCtrl->GetItemCount(); row++)
+            measured = wxMax(measured, DevListCtrl->GetTextExtent(DevListCtrl->GetItemText(row, i)).x);
+        if (i == 0) {   // the check box
+            int w = 0, h = 0;
+            if (DevListCtrl->GetImageList(wxIMAGE_LIST_SMALL))
+                DevListCtrl->GetImageList(wxIMAGE_LIST_SMALL)->GetSize(0, w, h);
+            measured = wxMax(measured, w);
+        }
+        width = wxMax(width, measured + padding);
         DevListCtrl->SetColumnWidth(i, width);
         total += width;
     }
@@ -1159,6 +1176,11 @@ DevTableDialog::DevTableDialog(wxWindow* parent,wxWindowID id, compass_data* Dat
     PrintPrevBtn->Bind(wxEVT_BUTTON, &DevTableDialog::OnPrintPreviewBtnClick, this);
     PrintBtn->Bind(wxEVT_BUTTON, &DevTableDialog::OnPrintBtnClick, this);
 #endif
+    // Also where there is no printing (Android): a PDF can be shared or printed elsewhere
+    SaveBtn = new wxButton(this, wxID_ANY, _("Save..."));
+    SaveBtn->SetToolTip(_("Save the deviation table and the bearings as PDF or PNG"));
+    BoxSizerButons->Add(SaveBtn, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
+    SaveBtn->Bind(wxEVT_BUTTON, &DevTableDialog::OnSaveBtnClick, this);
     BoxSizerButons->Add(CloseBtn, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     
     FlexGridSizer1->Add(BoxSizerButons, 1, wxALL|wxALIGN_RIGHT|wxALIGN_CENTER_VERTICAL, 5);
@@ -1190,7 +1212,7 @@ void DevTableDialog::OnPrintBtnClick(wxCommandEvent& event)
      wxPrintDialogData printDialogData(* g_printData);
 
     wxPrinter printer(&printDialogData);
-    MyPrintout printout(data);//this, _("My printout"));
+    MyPrintout printout(data);
     if (!printer.Print(this, &printout, true /*prompt*/))
     {
         if (wxPrinter::GetLastError() == wxPRINTER_ERROR)
@@ -1208,6 +1230,11 @@ void DevTableDialog::OnPrintBtnClick(wxCommandEvent& event)
     }    
 #endif
 }
+void DevTableDialog::OnSaveBtnClick(wxCommandEvent& event)
+{
+    SaveReport(this, data);
+}
+
 void DevTableDialog::OnCloseBtnClick(wxCommandEvent& event)
 {
     Close();    
@@ -1226,8 +1253,12 @@ void DevTableDialog::OnPrintPreviewBtnClick(wxCommandEvent& event)
         wxMessageBox(_("There was a problem printing. Perhaps your current printer is not set correctly?"), GetTitle(), wxOK, this);
         return;
     }
+    // Landscape pages: a wide frame, as large as fits on the screen
+    const wxRect screen = wxGetClientDisplayRect();
+    const wxSize wanted = DeviationFromDIP(this, wxSize(1000, 760));
     wxPreviewFrame *frame =
-        new wxPreviewFrame(preview, this, _("Compass Deviation Table Print Preview"), wxPoint(100, 100), DeviationFromDIP(this, wxSize(600, 650)));
+        new wxPreviewFrame(preview, this, _("Compass Deviation Table Print Preview"), wxDefaultPosition,
+                           wxSize(wxMin(wanted.x, screen.width * 9 / 10), wxMin(wanted.y, screen.height * 9 / 10)));
     frame->Centre(wxBOTH);
     frame->Initialize();
     frame->Show();

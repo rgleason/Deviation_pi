@@ -73,7 +73,7 @@ set(LONG_DESCRIPTION
 
 set(VERSION_MAJOR "0")
 set(VERSION_MINOR "1")
-set(VERSION_PATCH "74")
+set(VERSION_PATCH "75")
 set(VERSION_TWEAK "0")
 set(VERSION_DATE  "19/12/2026") # DD/MM/YYYY format
 set(OCPN_MIN_VERSION "ov58")
@@ -181,6 +181,7 @@ SET(SRCS
             src/preferencedlg.cpp
             src/compass.cpp
             src/printing.cpp
+            src/report.cpp
             src/bearingdlg.cpp
             src/icons.cpp
 )
@@ -193,6 +194,7 @@ SET (HDRS
             src/preferencedlg.h
             src/compass.h
             src/printing.h
+            src/report.h
             src/bearingdlg.h
             src/icons.h			
             src/DpiCompat.h

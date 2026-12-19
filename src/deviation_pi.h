@@ -250,12 +250,14 @@ private:
     void OnPrintBtnClick(wxCommandEvent& event);
     void OnCloseBtnClick(wxCommandEvent& event);
     void OnPrintPreviewBtnClick(wxCommandEvent& event);
+    void OnSaveBtnClick(wxCommandEvent& event);
     //*)
 
     //(*Declarations(DevTableDialog)
     BasicDrawPane* Panel1;
     wxButton* PrintBtn;
     wxButton* PrintPrevBtn;
+    wxButton* SaveBtn;
     wxButton* CloseBtn;
     CompasDev1Dialog *parentdlg;
     //*)
