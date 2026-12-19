@@ -113,6 +113,9 @@ void DoRender(wxDC &dc, compass_data* Data );
 void DrawDeviationTable(wxDC &dc, compass_data* Data );
 wxFont FitFont(wxDC &dc, wxFont font, int maxHeight);
 double TextFactor(const wxFont& font);
+// Logs and writes the log out at once: a log that is still in memory is lost
+// when OpenCPN has to be closed by force.
+void DevLog(const wxString& text);
 wxSize TextExtent(wxDC &dc, const wxString& text);
 int CharHeight(wxDC &dc);
 void DrawTextCenterCenter(wxDC &dc, wxString text, wxPoint pos);

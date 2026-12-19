@@ -128,6 +128,12 @@ double SolarAzimuth( wxDateTime dt, double latitude, double longitude)
     return 0;
 }
 
+void DevLog(const wxString& text)
+{
+    wxLogMessage(_T("deviation_pi: %s"), text);
+    wxLog::FlushActive();
+}
+
 // wxQt (Android) measures text with a QFontMetrics of the bare font, which
 // does not draw at the size it measures: on the Tab S9 FE the text came out
 // about twice as large as measured, so it ran over the table. That is a
@@ -141,6 +147,7 @@ double TextFactor(const wxFont& font)
     static double factor = 0.0;
     if ( factor > 0.0 ) return factor;
     factor = 1.0;
+    DevLog(_T("measuring the text size"));
 
     wxFont sample_font = *wxNORMAL_FONT;
     sample_font.SetPointSize(16);
@@ -164,8 +171,10 @@ double TextFactor(const wxFont& font)
         dc.Clear();
         dc.SetFont(sample_font);
         dc.SetTextForeground(*wxBLACK);
+        DevLog(wxString::Format(_T("drawing a sample in %d x %d"), width, height));
         dc.DrawText(sample, margin, margin);
         dc.SelectObject(wxNullBitmap);
+        DevLog(_T("reading the sample"));
         const wxImage image = bitmap.ConvertToImage();
         const unsigned char* rgb = image.GetData();
         int left = -1, right = -1;
@@ -188,8 +197,8 @@ double TextFactor(const wxFont& font)
             if ( measured >= 0.4 && measured <= 3.0 ) factor = measured;
         }
     }
-    wxLogMessage(_T("deviation_pi: text is drawn %.2f times the size wx measures (reported %d, drawn %d px)"),
-                 factor, reported.x, drawn);
+    DevLog(wxString::Format(_T("text is drawn %.2f times the size wx measures (reported %d, drawn %d px)"),
+                            factor, reported.x, drawn));
     return factor;
 #else
     wxUnusedVar(font);

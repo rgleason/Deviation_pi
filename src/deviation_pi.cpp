@@ -1002,14 +1002,14 @@ void CompasDev1Dialog::OnShowBtnClick(wxCommandEvent& event)
 {
     if ( DT_Dlg == NULL ){
         // Logged step by step: Show froze OpenCPN on Android in 0.1.77
-        wxLogMessage(_T("deviation_pi: Show: creating the table window"));
+        DevLog(_T("Show: creating the table window"));
         DT_Dlg = new DevTableDialog(this, wxID_ANY, data ) ;
         // Beside the list, so that its buttons stay free
         PlaceBeside(DT_Dlg, GetScreenRect(), DeviationFromDIP(this, 4));
-        wxLogMessage(_T("deviation_pi: Show: placed at %d,%d size %d x %d"),
-                     DT_Dlg->GetPosition().x, DT_Dlg->GetPosition().y, DT_Dlg->GetSize().x, DT_Dlg->GetSize().y);
+        DevLog(wxString::Format(_T("Show: placed at %d,%d size %d x %d"),
+               DT_Dlg->GetPosition().x, DT_Dlg->GetPosition().y, DT_Dlg->GetSize().x, DT_Dlg->GetSize().y));
         DT_Dlg->Show(true);
-        wxLogMessage(_T("deviation_pi: Show: shown"));
+        DevLog(_T("Show: shown"));
     }
     else
     {
@@ -1192,6 +1192,9 @@ static void RenderTo(wxDC& dc, wxWindow* win, compass_data* data)
 #ifdef __WXQT__
     const wxSize size = win->GetClientSize();
     if ( size.x <= 0 || size.y <= 0 ) return;
+    static int logged = 0;
+    const bool log = logged++ < 2;   // the first paints only
+    if ( log ) DevLog(wxString::Format(_T("table: bitmap %d x %d"), size.x, size.y));
     wxBitmap bitmap(size.x, size.y, 24);
     wxMemoryDC memory;
     memory.SelectObject(bitmap);
@@ -1199,8 +1202,10 @@ static void RenderTo(wxDC& dc, wxWindow* win, compass_data* data)
     memory.Clear();
     memory.SetTextForeground(*wxBLACK);
     memory.SetPen(*wxBLACK_PEN);
+    if ( log ) DevLog(_T("table: drawing in the bitmap"));
     DoRender(memory, data);
     memory.SelectObject(wxNullBitmap);
+    if ( log ) DevLog(_T("table: copying the bitmap to the window"));
     dc.DrawBitmap(bitmap, 0, 0);
 #else
     wxUnusedVar(win);
@@ -1211,12 +1216,17 @@ static void RenderTo(wxDC& dc, wxWindow* win, compass_data* data)
 void BasicDrawPane::paintEvent(wxPaintEvent & evt)
 {
     wxPaintDC dc(this);
+    // Never draw while drawing: a paint that starts another would not end
+    static bool painting = false;
+    if ( painting ) return;
+    painting = true;
     static int logged = 0;
     const bool log = logged < 2;     // the first paints only
-    if ( log ) wxLogMessage(_T("deviation_pi: table: drawing %d x %d"), GetClientSize().x, GetClientSize().y);
+    if ( log ) DevLog(wxString::Format(_T("table: paint %d x %d"), GetClientSize().x, GetClientSize().y));
     RenderTo(dc, this, data);
-    if ( log ) wxLogMessage(_T("deviation_pi: table: drawn"));
+    if ( log ) DevLog(_T("table: painted"));
     logged++;
+    painting = false;
 }
  
 void BasicDrawPane::paintNow()
