@@ -233,25 +233,26 @@ double least(double a, double b)
         return b;
 }
 
-// The largest font no taller than maxHeight in this dc, in logical units
+// The largest font no taller than maxHeight in this dc, in logical units.
+// A fixed number of steps over whole point sizes 1 to 72, each font made with
+// an explicit point size: the standard font of Android has its size in
+// pixels, its point size is -1 there, and a loop that added 1 to that never
+// ended (Show froze OpenCPN in 0.1.77 to 0.1.79).
 wxFont FitFont(wxDC &dc, wxFont font, int maxHeight)
 {
-    dc.SetFont(font);
-    while ( CharHeight(dc) > maxHeight && font.GetPointSize() > 1 )
+    int smallest = 1, largest = 72;
+    while ( smallest < largest )
     {
-        font.SetPointSize( font.GetPointSize() - 1 );
-        dc.SetFont(font);
+        const int middle = (smallest + largest + 1) / 2;
+        wxFont tried(font);
+        tried.SetPointSize(middle);
+        dc.SetFont(tried);
+        if ( CharHeight(dc) <= maxHeight )
+            smallest = middle;
+        else
+            largest = middle - 1;
     }
-    // Paper and saved files have another resolution than the screen: also
-    // make the text larger if it is too small for the layout.
-    while ( font.GetPointSize() < 72 )
-    {
-        wxFont larger = font;
-        larger.SetPointSize( font.GetPointSize() + 1 );
-        dc.SetFont(larger);
-        if ( CharHeight(dc) > maxHeight ) break;
-        font = larger;
-    }
+    font.SetPointSize(smallest);
     dc.SetFont(font);
     return font;
 }
