@@ -1004,8 +1004,21 @@ void CompasDev1Dialog::OnShowBtnClick(wxCommandEvent& event)
         // Logged step by step: Show froze OpenCPN on Android in 0.1.77
         DevLog(_T("Show: creating the table window"));
         DT_Dlg = new DevTableDialog(this, wxID_ANY, data ) ;
+#ifdef __OCPN__ANDROID__
+        // A tablet or phone has no room for both: the table takes the place
+        // of the list, over the chart, and its Back button brings the list
+        // back. The chart area, not the screen: on Android that includes the
+        // task bar, and the buttons of the table were out of reach there.
+        wxRect area = wxGetClientDisplayRect();
+        if ( GetParent() )
+            area.Intersect(GetParent()->GetScreenRect());
+        DT_Dlg->SetMinSize(wxSize(wxMin(DT_Dlg->GetMinSize().x, area.width), wxMin(DT_Dlg->GetMinSize().y, area.height)));
+        DT_Dlg->SetSize(area);
+        Hide();
+#else
         // Beside the list, so that its buttons stay free
         PlaceBeside(DT_Dlg, GetScreenRect(), DeviationFromDIP(this, 4));
+#endif
         DevLog(wxString::Format(_T("Show: placed at %d,%d size %d x %d"),
                DT_Dlg->GetPosition().x, DT_Dlg->GetPosition().y, DT_Dlg->GetSize().x, DT_Dlg->GetSize().y));
         DT_Dlg->Show(true);
@@ -1262,7 +1275,11 @@ DevTableDialog::DevTableDialog(wxWindow* parent,wxWindowID id, compass_data* Dat
     FlexGridSizer1->Add(Panel1, 1, wxALL|wxEXPAND, 5);
 
     BoxSizerButons = new wxBoxSizer(wxHORIZONTAL);
+#ifdef __OCPN__ANDROID__
+    CloseBtn = new wxButton(this, wxID_ANY, _("Back"));     // to the list, which is hidden
+#else
     CloseBtn = new wxButton(this, wxID_ANY, _("Close"));
+#endif
     PrintBtn = NULL;
     PrintPrevBtn = NULL;
 #if DEVIATION_CAN_PRINT
@@ -1364,6 +1381,14 @@ void DevTableDialog::OnPrintPreviewBtnClick(wxCommandEvent& event)
 void DevTableDialog::OnClose(wxCloseEvent &event)
 {
     parentdlg->DT_Dlg = NULL;
+#ifdef __OCPN__ANDROID__
+    // The list was hidden while the table was shown
+    if ( !parentdlg->IsShown() )
+    {
+        parentdlg->Show();
+        parentdlg->Raise();
+    }
+#endif
     Destroy();
 }
 
