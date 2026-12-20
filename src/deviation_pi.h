@@ -212,6 +212,7 @@ class CompasDev1Dialog: public wxFrame
         void ShowName();
         wxChoice* ShipChoice;
         wxChoice* CompassChoice;
+        bool ClosingByButton;   // OK or Cancel, which decide about saving
 };
 
 

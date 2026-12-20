@@ -691,8 +691,10 @@ CompasDev1Dialog::CompasDev1Dialog( wxWindow *parent,
 {
     data = Data;
     DT_Dlg = NULL;
+    ClosingByButton = false;
     //(*Initialize(CompasDev1Dialog)
-    Create(parent, wxID_ANY, title, wxDefaultPosition, wxDefaultSize, wxSTAY_ON_TOP|wxCAPTION|wxRESIZE_BORDER|wxFRAME_TOOL_WINDOW, _T("id"));
+    // With a close box: before, the window could be moved but not closed
+    Create(parent, wxID_ANY, title, wxDefaultPosition, wxDefaultSize, wxSTAY_ON_TOP|wxCAPTION|wxCLOSE_BOX|wxSYSTEM_MENU|wxRESIZE_BORDER|wxFRAME_TOOL_WINDOW, _T("id"));
     
     FlexGridSizer = new wxFlexGridSizer(0, 1, 0, 0);
     FlexGridSizer->AddGrowableCol(0);
@@ -802,6 +804,18 @@ CompasDev1Dialog::~CompasDev1Dialog()
 
 void CompasDev1Dialog::OnClose(wxCloseEvent &event)
 {
+    // The close box or the toolbar button: keep the bearings, as OK does.
+    // Only Cancel forgets them.
+    if ( !ClosingByButton && data->needsaving )
+    {
+        if ( !data->HasName() && !data->vec.empty() && event.CanVeto() && !SelectShipAndCompass() )
+        {
+            event.Veto();   // no name, so not saved: stay open
+            return;
+        }
+        if ( data->HasName() )
+            WriteObjectsToXML(data);
+    }
     Show(false);
     if ( DT_Dlg != NULL ){
         DT_Dlg->Show(false);
@@ -1038,6 +1052,7 @@ void CompasDev1Dialog::OnCancelBtnClick(wxCommandEvent& event)
         ReadObjectsFromXML(data);
     else
         data->Clear();
+    ClosingByButton = true;
     Close();
 }
 
@@ -1048,6 +1063,7 @@ void CompasDev1Dialog::OnOKBtnClick(wxCommandEvent& event)
         return;
     data->needsaving = true;
     WriteObjectsToXML(data);
+    ClosingByButton = true;
     Close();
 }
 
@@ -1258,7 +1274,7 @@ DevTableDialog::DevTableDialog(wxWindow* parent,wxWindowID id, compass_data* Dat
     wxFlexGridSizer* FlexGridSizer1;
     
     wxBoxSizer* BoxSizerButons;
-    Create(parent, wxID_ANY, _("Deviation Table"), wxDefaultPosition, wxDefaultSize, wxSTAY_ON_TOP|wxCAPTION|wxRESIZE_BORDER|wxFRAME_TOOL_WINDOW, _T("wxID_ANY"));
+    Create(parent, wxID_ANY, _("Deviation Table"), wxDefaultPosition, wxDefaultSize, wxSTAY_ON_TOP|wxCAPTION|wxCLOSE_BOX|wxSYSTEM_MENU|wxRESIZE_BORDER|wxFRAME_TOOL_WINDOW, _T("wxID_ANY"));
   
     FlexGridSizer1 = new wxFlexGridSizer(2, 1, 0, 0);
     FlexGridSizer1->AddGrowableCol(0);
