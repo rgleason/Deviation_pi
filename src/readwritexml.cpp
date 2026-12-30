@@ -17,6 +17,7 @@
  * 
  */
 
+#include <cmath>
 #include "readwritexml.h"
 #include <wx/ffile.h>
 #include <wx/file.h>
@@ -38,12 +39,16 @@ static void SetText(TiXmlElement* node, const char* name, const wxString& value)
     node->SetAttribute(name, static_cast<const char*>(value.utf8_str()));
 }
 
-static void GetNumber(const TiXmlElement* node, const char* name, double* value)
+// False if it is there, but not a number
+static bool GetNumber(const TiXmlElement* node, const char* name, double* value)
 {
     wxString text = GetText(node, name);
     text.Replace(_T(","), _T("."));
     double number;
-    if (text.ToCDouble(&number)) *value = number;
+    if (text.IsEmpty()) return true;
+    if (!text.ToCDouble(&number) || !std::isfinite(number)) return false;
+    *value = number;
+    return true;
 }
 
 static void SetNumber(TiXmlElement* node, const char* name, double value)
@@ -259,11 +264,24 @@ void ReadWriteXML::ReadBearings(std::vector<Meassurement*> &Ms)
 
 void ReadWriteXML::ReadBearing(Meassurement* M, const TiXmlElement* pNode)
 {
-    GetNumber(pNode, "CompassBearing", &M->compassbearing);
-    GetNumber(pNode, "CompassCourse", &M->compasscourse);
-    GetNumber(pNode, "TrueBearing", &M->truebearing);
-    GetNumber(pNode, "Variation", &M->variation);
-    GetNumber(pNode, "Deviation", &M->deviation);
+    bool readable = true;
+    readable = GetNumber(pNode, "CompassBearing", &M->compassbearing) && readable;
+    readable = GetNumber(pNode, "CompassCourse", &M->compasscourse) && readable;
+    readable = GetNumber(pNode, "TrueBearing", &M->truebearing) && readable;
+    readable = GetNumber(pNode, "Variation", &M->variation) && readable;
+    readable = GetNumber(pNode, "Deviation", &M->deviation) && readable;
+    M->deviation = LimitTo180(M->deviation);
+    // A damaged or edited file: do not use this bearing, but do show it
+    const bool valid = readable && IsDirection(M->compassbearing) && IsDirection(M->compasscourse)
+        && IsDirection(M->truebearing) && IsVariation(M->variation);
+    if (!valid)
+    {
+        if (!IsDirection(M->compassbearing)) M->compassbearing = 0.0;
+        if (!IsDirection(M->compasscourse)) M->compasscourse = 0.0;
+        if (!IsDirection(M->truebearing)) M->truebearing = 0.0;
+        if (!IsVariation(M->variation)) M->variation = 0.0;
+        wxLogMessage(_T("Deviation: a bearing in the file has a number that is out of range, it is not used"));
+    }
     GetNumber(pNode, "Latitude", &M->lat);
     GetNumber(pNode, "Longitude", &M->lon);
     wxDateTime when;
@@ -272,7 +290,7 @@ void ReadWriteXML::ReadBearing(Meassurement* M, const TiXmlElement* pNode)
     pNode->QueryIntAttribute("Methode", &M->methode);
     int enabled = 1;
     pNode->QueryIntAttribute("Enabled", &enabled);
-    M->enabled = enabled != 0;
+    M->enabled = enabled != 0 && valid;
     M->MeassurementRemarks = GetText(pNode, "Remarks");
 }
 

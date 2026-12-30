@@ -75,6 +75,7 @@ class PreferenceDlg: public wxDialog
         wxButton* AddButton(wxSizer* sizer, const wxString& label,
                             void (PreferenceDlg::*handler)(wxCommandEvent&));
 
+        wxWindow* In;        // what the controls are in
         wxButton* RenameShipBtn;
         wxButton* DeleteShipBtn;
         wxButton* RenameCompassBtn;

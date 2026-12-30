@@ -26,7 +26,7 @@ private:
     void AddText(const wxString& text);
     void AddFormula(const wxString& text);
 
-    wxScrolledWindow* Page;
+    wxWindow* Page;     // what the text is in
     wxBoxSizer* TextSizer;
     int WrapWidth;
 };

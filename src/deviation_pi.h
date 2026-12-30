@@ -61,6 +61,7 @@
 #include "spa.h"
 #include "printing.h"
 #include "preferencedlg.h"
+#include "window_header.h"
 
 //----------------------------------------------------------------------------------------------------------
 //    The PlugIn Class Definition
@@ -213,6 +214,9 @@ class CompasDev1Dialog: public wxFrame
         wxChoice* ShipChoice;
         wxChoice* CompassChoice;
         bool ClosingByButton;   // OK or Cancel, which decide about saving
+#ifdef OWN_TITLE_ROW
+        bool Sized;             // the window has got its first size
+#endif
 };
 
 

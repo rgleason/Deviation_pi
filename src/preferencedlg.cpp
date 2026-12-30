@@ -20,6 +20,7 @@
 #include "preferencedlg.h"
 #include <wx/textdlg.h>
 #include "DpiCompat.h"
+#include "window_header.h"
 
 PreferenceDlg::PreferenceDlg(wxWindow* parent,wxWindowID id, compass_data* Data )
 {
@@ -34,25 +35,31 @@ PreferenceDlg::PreferenceDlg(wxWindow* parent,wxWindowID id, compass_data* Data 
 	wxStdDialogButtonSizer* StdDialogButtonSizer1;
 
 	Create(parent, id, _("Deviation Preference Dialog"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE, _T("id"));
+	In = this;
+#ifdef OWN_TITLE_ROW
+	// Android: everything above the buttons scrolls when there is less room
+	android_dialog::ScrolledPage* Page = new android_dialog::ScrolledPage(this);
+	In = Page->Contents();
+#endif
 	// No wxGridBagSizer: Android OpenCPN does not export wxDefaultSpan, so the
 	// plugin would not load. A 4-column grid, filled row by row, then the rest.
 	MainSizer = new wxBoxSizer(wxVERTICAL);
 	GridBagSizer1 = new wxFlexGridSizer(0, 4, 0, 0);
 	GridBagSizer1->AddGrowableCol(1);
-	StaticText1 = new wxStaticText(this, wxID_ANY, _("Ship name"));
-	ShipsnameBox = new wxComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, ShipsArrayStr,  wxTE_PROCESS_ENTER);
+	StaticText1 = new wxStaticText(In, wxID_ANY, _("Ship name"));
+	ShipsnameBox = new wxComboBox(In, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, ShipsArrayStr,  wxTE_PROCESS_ENTER);
         ShipsnameBox->SetValue( data->shipsname );
         ShipsnameBox->SetMinSize( wxSize(DeviationFromDIP(this, 180), -1) );
-	StaticText2 = new wxStaticText(this, wxID_ANY, _("Compass name"));
-	CompassnameBox = new wxComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, CompasArrayStr, wxTE_PROCESS_ENTER);
+	StaticText2 = new wxStaticText(In, wxID_ANY, _("Compass name"));
+	CompassnameBox = new wxComboBox(In, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, CompasArrayStr, wxTE_PROCESS_ENTER);
         CompassnameBox->SetValue( data->compassname );
 	StdDialogButtonSizer1 = new wxStdDialogButtonSizer();
 	StdDialogButtonSizer1->AddButton(new wxButton(this, wxID_OK, wxEmptyString));
 	StdDialogButtonSizer1->AddButton(new wxButton(this, wxID_CANCEL, wxEmptyString));
 	StdDialogButtonSizer1->Realize();
-	SendNmeaCB = new wxCheckBox(this, wxID_ANY, _("Use to send NMEA true north"));
+	SendNmeaCB = new wxCheckBox(In, wxID_ANY, _("Use to send NMEA true north"));
 	SendNmeaCB->SetValue(false);
-	ShowToolbarCB = new wxCheckBox(this, wxID_ANY, _("Show in toolbar"));
+	ShowToolbarCB = new wxCheckBox(In, wxID_ANY, _("Show in toolbar"));
 	ShowToolbarCB->SetValue(true);
 	const int lbl = wxALL|wxALIGN_CENTER_VERTICAL;
 	GridBagSizer1->Add(StaticText1, 0, lbl, 5);
@@ -66,10 +73,21 @@ PreferenceDlg::PreferenceDlg(wxWindow* parent,wxWindowID id, compass_data* Data 
 	MainSizer->Add(GridBagSizer1, 0, wxEXPAND);
 	MainSizer->Add(SendNmeaCB, 0, wxALL|wxEXPAND, 5);
 	MainSizer->Add(ShowToolbarCB, 0, wxALL|wxEXPAND, 5);
+#ifndef OWN_TITLE_ROW
 	MainSizer->Add(StdDialogButtonSizer1, 0, wxALL|wxEXPAND, 5);
+#endif
+#ifdef OWN_TITLE_ROW
+	In->SetSizer(MainSizer);
+	wxBoxSizer* Outer = new wxBoxSizer(wxVERTICAL);
+	Outer->Add(Page, 1, wxEXPAND);
+	Outer->Add(RowWithCorner(this, StdDialogButtonSizer1, 5, false), 0, wxEXPAND);
+	SetSizerWithHeader(this, Outer);
+	FitWithHeader(this, Page);
+#else
 	SetSizer(MainSizer);
 	MainSizer->Fit(this);
 	MainSizer->SetSizeHints(this);
+#endif
     
     ShowToolbarCB->SetValue(data->ShowToolbarBtn);
     SendNmeaCB->SetValue(data->SendNMEA);
@@ -96,7 +114,7 @@ PreferenceDlg::~PreferenceDlg()
 wxButton* PreferenceDlg::AddButton(wxSizer* sizer, const wxString& label,
                                    void (PreferenceDlg::*handler)(wxCommandEvent&))
 {
-    wxButton* button = new wxButton(this, wxID_ANY, label);
+    wxButton* button = new wxButton(In, wxID_ANY, label);
     sizer->Add(button, 0, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     button->Bind(wxEVT_BUTTON, handler, this);
     return button;

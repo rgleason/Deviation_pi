@@ -17,12 +17,31 @@
  * 
  */
 
+#include <cmath>
 #include "SharedStuff.h"
 #include <math.h>
 #include <utility>
 #include <map>
 #include "readwritexml.h"
 #include "icons.h"
+
+bool IsDirection(double degrees)
+{
+    return degrees >= 0.0 && degrees <= 360.0;
+}
+
+bool IsVariation(double degrees)
+{
+    return degrees >= -180.0 && degrees <= 180.0;
+}
+
+// Not by adding 360 until it fits: with a very large number that never ends
+double LimitTo180(double degrees)
+{
+    if ( !std::isfinite(degrees) ) return 0.0;
+    if ( IsVariation(degrees) ) return degrees;
+    return std::remainder(degrees, 360.0);
+}
 
 Meassurement::Meassurement ()
 {
@@ -328,6 +347,9 @@ void DrawDeviationTable(wxDC &dc, compass_data* Data )
         while (i < lastStep && ScaleSteps[i] < (DevMax - DevMin)/10) // for 10 scalesteps
             i++;
         bestScaleStep = ScaleSteps[i];
+        // A few bearings close together can give a curve of thousands of degrees
+        if ( bestScaleStep < (DevMax - DevMin)/10 )
+            bestScaleStep = (DevMax - DevMin)/10;
 
         pixel_Deg = 200/(DevMax - DevMin);
         

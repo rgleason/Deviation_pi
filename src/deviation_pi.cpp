@@ -267,6 +267,11 @@ void deviation_pi::SetColorScheme(PI_ColorScheme cs)
     DimeWindow(m_CompasDevListDlg);
     if ( m_CompasDevListDlg->DT_Dlg != NULL )
         DimeWindow(m_CompasDevListDlg->DT_Dlg);
+#ifdef OWN_TITLE_ROW
+    UpdateHeader(m_CompasDevListDlg);
+    if ( m_CompasDevListDlg->DT_Dlg != NULL )
+        UpdateHeader(m_CompasDevListDlg->DT_Dlg);
+#endif
 }
 
 // The toolbar button is an option. It is drawn from the SVG, which OpenCPN
@@ -476,7 +481,7 @@ void deviation_pi::SetNMEASentence(wxString &sentence)
                 if( mPriHeadingM >= 1 ) {
                     mPriHeadingM = 1;
                     mHdm = m_NMEA0183.Hdg.MagneticSensorHeadingDegrees;
-                    if ( std::isnan(mHdm) )
+                    if ( !IsDirection(mHdm) ) // empty, or not a heading
                         return;
                     const bool wasLive = i_ShowLiveIcon > 0;
                     i_ShowLiveIcon = 10;
@@ -484,7 +489,7 @@ void deviation_pi::SetNMEASentence(wxString &sentence)
                         SetIconType();
                     DrawToolbarBtnNumber(mHdm);
                     if( sentence.Left(6) != _T("$XXHDG")){
-                        if ( aCompass->data->SendNMEA && !std::isnan(g_var) )
+                        if ( aCompass->data->SendNMEA && IsVariation(g_var) )
                             SendTrueHeading( mHdm + g_var + aCompass->data->getDeviation( mHdm ) );
                         if ( B_Dlg != NULL ){
                             B_Dlg->SetNMEAHeading(mHdm);
@@ -640,7 +645,8 @@ void deviation_pi::DrawToolbarBtnNumber( float dev )
 void deviation_pi::SendTrueHeading( double heading )
 {
     // Round first: 359.96 has to become 0.0, not 360.0
-    int tenths = wxRound(heading * 10.0) % 3600;
+    if ( !std::isfinite(heading) ) return;
+    int tenths = wxRound(fmod(heading, 360.0) * 10.0) % 3600;
     if ( tenths < 0 ) tenths += 3600;
     // NMEA needs a decimal point in every language
     SendNMEASentence( _T("$XXHDT,") + wxString::FromCDouble(tenths / 10.0, 1) + _T(",T") );
@@ -668,6 +674,7 @@ wxString deviation_pi::ComputeChecksum( wxString sentence )
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#ifndef OWN_TITLE_ROW
 // Keep a window, made at its natural size, within the screen. On a phone the
 // natural size can be larger than the screen; the list then scrolls.
 static void FitOnScreen(wxTopLevelWindow* win)
@@ -684,6 +691,7 @@ static void FitOnScreen(wxTopLevelWindow* win)
     pos.y = wxMax(screen.y, wxMin(pos.y, screen.GetBottom() - size.y + 1));
     win->Move(pos);
 }
+#endif
 
 CompasDev1Dialog::CompasDev1Dialog( wxWindow *parent,
             const wxString &title,
@@ -735,8 +743,14 @@ CompasDev1Dialog::CompasDev1Dialog( wxWindow *parent,
     
     CloseBtn = new wxButton(this, wxID_ANY, _("OK"));
     BoxSizerButons->Add(CloseBtn, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
+#ifdef OWN_TITLE_ROW
+    Sized = false;
+    FlexGridSizer->Add(RowWithCorner(this, BoxSizerButons, 5, true), 0, wxEXPAND);
+    SetSizerWithHeader(this, FlexGridSizer);
+#else
     FlexGridSizer->Add(BoxSizerButons, 1, wxALL|wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
     SetSizer(FlexGridSizer);
+#endif
     
     DevListCtrl->Bind(wxEVT_LEFT_DOWN, &CompasDev1Dialog::OnConnectionToggleEnableMouse, this);
     DevListCtrl->Bind(wxEVT_RIGHT_UP, &CompasDev1Dialog::OnRightDown, this);
@@ -794,7 +808,9 @@ CompasDev1Dialog::CompasDev1Dialog( wxWindow *parent,
     DevListCtrl->Refresh();
     
     FillSourceList();
+#ifndef OWN_TITLE_ROW
     FitOnScreen(this);
+#endif
 }
 
 CompasDev1Dialog::~CompasDev1Dialog()
@@ -848,6 +864,9 @@ void CompasDev1Dialog::BearingsChanged()
 void CompasDev1Dialog::ShowCompass()
 {
     SetTitle( data->shipsname + _T("  ") + data->compassname );
+#ifdef OWN_TITLE_ROW
+    UpdateHeader(this);
+#endif
     ShowName();
     FillSourceList();
     UpdateWindows();
@@ -1026,7 +1045,6 @@ void CompasDev1Dialog::OnShowBtnClick(wxCommandEvent& event)
         wxRect area = wxGetClientDisplayRect();
         if ( GetParent() )
             area.Intersect(GetParent()->GetScreenRect());
-        DT_Dlg->SetMinSize(wxSize(wxMin(DT_Dlg->GetMinSize().x, area.width), wxMin(DT_Dlg->GetMinSize().y, area.height)));
         DT_Dlg->SetSize(area);
         Hide();
 #else
@@ -1179,10 +1197,21 @@ void CompasDev1Dialog::FillSourceList(void)
     const wxRect screen = wxGetClientDisplayRect();
     DevListCtrl->SetMinSize(wxSize(wxMin(total + DeviationFromDIP(this, 24), screen.width * 8 / 10),
                                    wxMin(DeviationFromDIP(this, 200), screen.height * 4 / 10)));
+#ifdef OWN_TITLE_ROW
+    // Only at first: later it has the size and place that the user gave it
+    if ( !Sized )
+    {
+        Sized = true;
+        FitWithHeader(this);
+    }
+    // The least that the resize corner leaves of the list, which scrolls then
+    DevListCtrl->SetMinSize(wxSize(1, 5 * GetCharHeight()));
+#else
     const wxSize present = GetClientSize();
     FlexGridSizer->SetSizeHints(this);
     const wxSize needed = FlexGridSizer->GetMinSize();
     SetClientSize(wxMax(present.x, needed.x), wxMax(present.y, needed.y));
+#endif
     Layout();
 }
 
@@ -1313,6 +1342,13 @@ DevTableDialog::DevTableDialog(wxWindow* parent,wxWindowID id, compass_data* Dat
     SaveBtn->Bind(wxEVT_BUTTON, &DevTableDialog::OnSaveBtnClick, this);
     BoxSizerButons->Add(CloseBtn, 1, wxALL|wxALIGN_CENTER_VERTICAL, 5);
     
+#ifdef OWN_TITLE_ROW
+    FlexGridSizer1->Add(RowWithCorner(this, BoxSizerButons, 5, true), 0, wxEXPAND);
+    SetSizerWithHeader(this, FlexGridSizer1);
+    FitWithHeader(this);
+    // The resize corner can make it a quarter as large
+    Panel1->SetMinSize(wxSize(full.x / 4, full.y / 4));
+#else
     FlexGridSizer1->Add(BoxSizerButons, 1, wxALL|wxALIGN_RIGHT|wxALIGN_CENTER_VERTICAL, 5);
     SetSizer(FlexGridSizer1);
     FlexGridSizer1->Fit(this);
@@ -1324,6 +1360,7 @@ DevTableDialog::DevTableDialog(wxWindow* parent,wxWindowID id, compass_data* Dat
     SetSize(start);
     FitOnScreen(this);
     CentreOnScreen();
+#endif
     CloseBtn->Bind(wxEVT_BUTTON, &DevTableDialog::OnCloseBtnClick, this);
     Bind(wxEVT_CLOSE_WINDOW, &DevTableDialog::OnClose, this);
 }

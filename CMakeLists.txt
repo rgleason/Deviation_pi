@@ -73,7 +73,7 @@ set(LONG_DESCRIPTION
 
 set(VERSION_MAJOR "0")
 set(VERSION_MINOR "1")
-set(VERSION_PATCH "83")
+set(VERSION_PATCH "84")
 set(VERSION_TWEAK "0")
 set(VERSION_DATE  "26/12/2026") # DD/MM/YYYY format
 set(OCPN_MIN_VERSION "ov58")
@@ -185,6 +185,8 @@ SET(SRCS
             src/helpdlg.cpp
             src/bearingdlg.cpp
             src/icons.cpp
+            src/android_dialog.cpp
+            src/window_header.cpp
 )
 
 SET (HDRS
@@ -200,6 +202,8 @@ SET (HDRS
             src/bearingdlg.h
             src/icons.h			
             src/DpiCompat.h
+            src/android_dialog.h
+            src/window_header.h
 )
 
 add_definitions(-DPLUGIN_USE_SVG)

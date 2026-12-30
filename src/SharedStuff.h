@@ -113,6 +113,11 @@ void DoRender(wxDC &dc, compass_data* Data );
 void DrawDeviationTable(wxDC &dc, compass_data* Data );
 wxFont FitFont(wxDC &dc, wxFont font, int maxHeight);
 double TextFactor(const wxFont& font);
+// Numbers from outside (typed, a file, NMEA, a message) can be anything, also
+// infinite or not a number: these are false for that.
+bool IsDirection(double degrees);       // 0 to 360
+bool IsVariation(double degrees);       // -180 (west) to 180 (east)
+double LimitTo180(double degrees);      // the same angle from -180 to 180, or 0
 // Logs and writes the log out at once: a log that is still in memory is lost
 // when OpenCPN has to be closed by force.
 void DevLog(const wxString& text);

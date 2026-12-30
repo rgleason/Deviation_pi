@@ -10,6 +10,7 @@
 
 #include "helpdlg.h"
 #include "DpiCompat.h"
+#include "window_header.h"
 
 // Plain static texts in a scrolled window, not wxHtmlWindow: the html library
 // is not linked, and may not be available to plugins on Android.
@@ -23,8 +24,15 @@ BearingHelpDlg::BearingHelpDlg(wxWindow* parent)
     const int gap = DeviationFromDIP(this, 5);
     WrapWidth = width - DeviationFromDIP(this, 40); // room for the scroll bar
 
-    Page = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
-    Page->SetScrollRate(0, DeviationFromDIP(this, 10));
+#ifdef OWN_TITLE_ROW
+    // Android: this one scrolls with a finger
+    android_dialog::ScrolledPage* scrolled = new android_dialog::ScrolledPage(this);
+    Page = scrolled->Contents();
+#else
+    wxScrolledWindow* scrolled = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
+    scrolled->SetScrollRate(0, DeviationFromDIP(this, 10));
+    Page = scrolled;
+#endif
     TextSizer = new wxBoxSizer(wxVERTICAL);
 
     const wxString bullet = _T("\u2022 ");
@@ -74,14 +82,20 @@ BearingHelpDlg::BearingHelpDlg(wxWindow* parent)
     AddText(bullet + _("Clear the tick of a bearing in the list to leave it out of the table."));
 
     Page->SetSizer(TextSizer);
-    Page->SetMinSize(wxSize(width, height));
-
     wxBoxSizer* MainSizer = new wxBoxSizer(wxVERTICAL);
+#ifdef OWN_TITLE_ROW
+    MainSizer->Add(scrolled, 1, wxALL|wxEXPAND, gap);
+    MainSizer->Add(RowWithCorner(this, CreateStdDialogButtonSizer(wxOK), gap, false), 0, wxEXPAND);
+    SetSizerWithHeader(this, MainSizer);
+    FitWithHeader(this, scrolled, height);
+#else
+    Page->SetMinSize(wxSize(width, height));
     MainSizer->Add(Page, 1, wxALL|wxEXPAND, gap);
     MainSizer->Add(CreateStdDialogButtonSizer(wxOK), 0, wxALL|wxEXPAND, gap);
     SetSizer(MainSizer);
     MainSizer->Fit(this);
     MainSizer->SetSizeHints(this);
+#endif
     CentreOnParent();
 }
 

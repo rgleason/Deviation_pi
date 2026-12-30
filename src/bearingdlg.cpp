@@ -26,16 +26,20 @@
 #include <wx/settings.h>
 #include "DpiCompat.h"
 #include "helpdlg.h"
+#include "window_header.h"
 #include "deviation_pi.h"
 
 BearingDlg* B_Dlg;
 
-// The validators use the decimal separator of the language, which is not always
-// the one that wxString::Format and ToDouble use. So use what they use.
+// A decimal point and a decimal comma are both accepted, whatever the language
+// is. Not with wxNumberFormatter: in English that reads 0,5 as 5.
 static bool ToNumber(const wxTextCtrl* ctrl, double* value)
 {
-    const wxString text = ctrl->GetValue().Strip(wxString::both);
-    return !text.IsEmpty() && (wxNumberFormatter::FromString(text, value) || text.ToCDouble(value));
+    wxString text = ctrl->GetValue().Strip(wxString::both);
+    text.Replace(_T(","), _T("."));
+    // No exponent, "nan" or "inf"
+    if ( text.IsEmpty() || text.find_first_not_of(_T("+-.0123456789")) != wxString::npos ) return false;
+    return text.ToCDouble(value) && std::isfinite(*value);
 }
 
 static wxString FromNumber(double value)
@@ -70,9 +74,67 @@ static bool MessageNumber(const wxString& message, const wxString& name, double*
     return number.ToCDouble(value);
 }
 
+// The number in a field. It stays as it was typed: wxFloatingPointValidator
+// changes a number that is out of range into the nearest limit when the field
+// is left, so 400 would become 360 and look like a bearing that was taken. That
+// one also refuses a second decimal, and the decimal separator of another
+// language, which can be the only one that an Android keyboard has.
+class DegreesValidator : public wxValidator
+{
+public:
+    DegreesValidator(float* value, bool variation) : m_value(value), m_variation(variation)
+    {
+        Bind(wxEVT_CHAR, &DegreesValidator::OnChar, this);
+    }
+    DegreesValidator(const DegreesValidator& other)
+        : wxValidator(other), m_value(other.m_value), m_variation(other.m_variation)
+    {
+        Bind(wxEVT_CHAR, &DegreesValidator::OnChar, this);
+    }
+    virtual wxObject* Clone() const { return new DegreesValidator(*this); }
+    virtual bool Validate(wxWindow* WXUNUSED(parent)) { return true; } // see TransferFromWindow
+
+    virtual bool TransferToWindow()
+    {
+        wxTextCtrl* ctrl = wxDynamicCast(GetWindow(), wxTextCtrl);
+        if ( ctrl == NULL ) return false;
+        // The second decimal only if there is one
+        const double value = *m_value;
+        const bool one = fabs(value * 10.0 - floor(value * 10.0 + 0.5)) < 0.05;
+        ctrl->ChangeValue( wxNumberFormatter::ToString(value, one ? 1 : 2, wxNumberFormatter::Style_None) );
+        return true;
+    }
+
+    virtual bool TransferFromWindow()
+    {
+        double value;
+        wxTextCtrl* ctrl = wxDynamicCast(GetWindow(), wxTextCtrl);
+        if ( ctrl == NULL || !ToNumber(ctrl, &value) ) return false;
+        if ( !(m_variation ? IsVariation(value) : IsDirection(value)) ) return false;
+        *m_value = (float)value;
+        return true;
+    }
+
+private:
+    void OnChar(wxKeyEvent& event)
+    {
+        const int key = event.GetUnicodeKey();
+        const bool text = key != WXK_NONE && key >= WXK_SPACE && key != WXK_DELETE
+            && !(event.GetModifiers() & ~wxMOD_SHIFT);
+        if ( text && (key > 127 || wxString(m_variation ? _T("0123456789.,-+") : _T("0123456789.,")).Find((wxChar)key) == wxNOT_FOUND) )
+            return; // not a part of a number
+        event.Skip();
+    }
+
+    float* m_value;
+    bool m_variation;
+};
+
 // Compass directions are written with three digits
 static wxString FromDirection(double value)
 {
+    if ( !std::isfinite(value) ) return wxEmptyString;
+    if ( !IsDirection(value) ) value = limit_degrees(value);
     wxString text = FromNumber(value);
     while ( value >= 0 && text.Length() < 5 ) text = _T("0") + text;
     return text;
@@ -96,6 +158,14 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
 	// does not lay out reliably. No wxGridBagSizer: Android OpenCPN does not
 	// export wxDefaultSpan, and the plugin would not load.
 	Create(parent, id, _("Bearing"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE, _T("id"));
+	wxWindow* in = this;
+#ifdef OWN_TITLE_ROW
+	// Android: everything above the buttons scrolls when there is less room
+	android_dialog::ScrolledPage* Page = new android_dialog::ScrolledPage(this);
+	in = Page->Contents();
+	for ( wxWindow* w = in; w != NULL; w = w == this ? NULL : w->GetParent() )
+		w->SetExtraStyle(w->GetExtraStyle() | wxWS_EX_VALIDATE_RECURSIVELY); // the fields are in it
+#endif
 	const int gap = DeviationFromDIP(this, 5);
 	const int fieldWidth = DeviationFromDIP(this, 110);
 	const int labelFlags = wxALIGN_RIGHT|wxALIGN_CENTER_VERTICAL|wxALL;
@@ -107,19 +177,19 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
 	// Bold heading at the start of a section, over the whole row
 	wxFont headingFont = GetFont().Bold();
 	auto AddHeading = [&](const wxString& text) {
-		wxStaticText* heading = new wxStaticText(this, wxID_ANY, text);
+		wxStaticText* heading = new wxStaticText(in, wxID_ANY, text);
 		heading->SetFont(headingFont);
 		Form->Add(heading, 0, wxLEFT|wxRIGHT|wxTOP|wxALIGN_LEFT, gap);
 		Form->AddSpacer(0);
 		Form->AddSpacer(0);
 	};
 	auto AddLabel = [&](const wxString& text) -> wxStaticText* {
-		wxStaticText* label = new wxStaticText(this, wxID_ANY, text);
+		wxStaticText* label = new wxStaticText(in, wxID_ANY, text);
 		Form->Add(label, 0, labelFlags, gap);
 		return label;
 	};
 	auto AddUnit = [&](const wxString& text) -> wxStaticText* {
-		wxStaticText* unit = new wxStaticText(this, wxID_ANY, text);
+		wxStaticText* unit = new wxStaticText(in, wxID_ANY, text);
 		Form->Add(unit, 0, wxALIGN_LEFT|wxALIGN_CENTER_VERTICAL|wxTOP|wxBOTTOM|wxRIGHT, gap);
 		return unit;
 	};
@@ -132,14 +202,14 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
 	aS.Insert(_("Sun bearing"), devSUN_BEARING);
 	aS.Insert(_("Sun bearing shadowline"), devSUN_SHADOW);
 	//aS.Insert(_("Bearing from Route"), devBEARING_FROM_ROUTE);
-	Choice = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, aS, 0, wxDefaultValidator);
+	Choice = new wxChoice(in, wxID_ANY, wxDefaultPosition, wxDefaultSize, aS, 0, wxDefaultValidator);
 	Choice->SetSelection( devBEARING );
 	Form->Add(Choice, 0, wxALL|wxEXPAND, gap);
 	Form->AddSpacer(0);
 
 	// The hint under the method, in the field column
 	Form->AddSpacer(0);
-	HintText = new wxStaticText(this, wxID_ANY, wxEmptyString);
+	HintText = new wxStaticText(in, wxID_ANY, wxEmptyString);
 	HintText->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
 	// Make room for the longest text, so the window keeps its size
 	int hintHeight = 0;
@@ -157,26 +227,22 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
 	AddHeading(_("Observation"));
 	StaticText1 = AddLabel(_("Date/Time"));
 	wxBoxSizer* WhenSizer = new wxBoxSizer(wxHORIZONTAL);
-	DPickerCtrl = new wxDatePickerCtrl(this, wxID_ANY, wxDefaultDateTime, wxDefaultPosition, wxDefaultSize, wxDP_DEFAULT|wxDP_SHOWCENTURY, wxDefaultValidator);
-	TPickerCtrl = new wxTimePickerCtrl(this, wxID_ANY, wxDefaultDateTime, wxDefaultPosition, wxDefaultSize, wxTP_DEFAULT, wxDefaultValidator);
+	DPickerCtrl = new wxDatePickerCtrl(in, wxID_ANY, wxDefaultDateTime, wxDefaultPosition, wxDefaultSize, wxDP_DEFAULT|wxDP_SHOWCENTURY, wxDefaultValidator);
+	TPickerCtrl = new wxTimePickerCtrl(in, wxID_ANY, wxDefaultDateTime, wxDefaultPosition, wxDefaultSize, wxTP_DEFAULT, wxDefaultValidator);
 	WhenSizer->Add(DPickerCtrl, 1, wxRIGHT|wxEXPAND, gap);
 	WhenSizer->Add(TPickerCtrl, 1, wxEXPAND);
 	Form->Add(WhenSizer, 0, wxALL|wxEXPAND, gap);
 	Form->AddSpacer(0);
 
-	// Allow floating point numbers from 0 to 360 with 1 decimal
+	// Numbers from 0 to 360, variation from -180 to 180
 	// digits only and handle empty string as 0 by default.
-	wxFloatingPointValidator<float>  val_TB(1, &TB_value );
-	    val_TB.SetRange(0, 360);
-	wxFloatingPointValidator<float>  val_CC(1, &CC_value );
-	    val_CC.SetRange(0, 360);
-	wxFloatingPointValidator<float>  val_CB(1, &CB_value );
-	    val_CB.SetRange(0, 360);
-	wxFloatingPointValidator<float>  val_VAR(1, &VAR_value );
-	    val_VAR.SetRange(-180, 180);
+	DegreesValidator  val_TB(&TB_value, false);
+	DegreesValidator  val_CC(&CC_value, false);
+	DegreesValidator  val_CB(&CB_value, false);
+	DegreesValidator  val_VAR(&VAR_value, true);
 
 	StaticText2 = AddLabel(_("Compass Course"));
-	CompassCourseCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_CC);
+	CompassCourseCtrl = new wxTextCtrl(in, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_CC);
 	CompassCourseCtrl->SetMinSize( wxSize(fieldWidth, -1) );
 	Form->Add(CompassCourseCtrl, 0, wxALL|wxEXPAND, gap);
 	StaticText3 = AddUnit(degree);
@@ -185,26 +251,26 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
 	wxArrayString aSb;
 	aSb.Insert(_("Compass bearing"), devCOMPASBEARING);
 	aSb.Insert(_("Righthand bearing"), devRIGHTHANDBEARING);
-	BearingChoice = new wxChoice (this, wxID_ANY, wxDefaultPosition, wxDefaultSize, aSb, 0, wxDefaultValidator);
+	BearingChoice = new wxChoice (in, wxID_ANY, wxDefaultPosition, wxDefaultSize, aSb, 0, wxDefaultValidator);
 	BearingChoice->SetSelection( 0);
 	BearingChoice->SetToolTip(_("A righthand bearing is measured clockwise from the bow"));
 	Form->Add(BearingChoice, 0, wxALL|wxEXPAND, gap);
 	Form->AddSpacer(0);
 
 	AddLabel(_("Bearing"));
-	CompassBearingCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_CB);
+	CompassBearingCtrl = new wxTextCtrl(in, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_CB);
 	Form->Add(CompassBearingCtrl, 0, wxALL|wxEXPAND, gap);
 	StaticText5 = AddUnit(degree);
 
 	// Chart: the true direction of the same mark, and the variation
 	AddHeading(_("Chart"));
 	StaticText6 = AddLabel(_("True Bearing"));
-	TrueBearingCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_TB);
+	TrueBearingCtrl = new wxTextCtrl(in, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_TB);
 	Form->Add(TrueBearingCtrl, 0, wxALL|wxEXPAND, gap);
 	StaticText7 = AddUnit(degree);
 
 	AddLabel(_("Variation"));
-	VariationCtrl = new wxTextCtrl(this, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_VAR);
+	VariationCtrl = new wxTextCtrl(in, wxID_ANY, _T("0"), wxDefaultPosition, wxDefaultSize, 0, val_VAR);
 	VariationCtrl->SetToolTip(_("Negative if it is west"));
 	Form->Add(VariationCtrl, 0, wxALL|wxEXPAND, gap);
 	StaticText9 = AddUnit(degree);
@@ -212,24 +278,24 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
 	MainSizer->Add(Form, 0, wxALL|wxEXPAND, gap);
 
 	// The result, set apart and large
-	MainSizer->Add(new wxStaticLine(this), 0, wxLEFT|wxRIGHT|wxEXPAND, 2 * gap);
+	MainSizer->Add(new wxStaticLine(in), 0, wxLEFT|wxRIGHT|wxEXPAND, 2 * gap);
 	wxBoxSizer* ResultSizer = new wxBoxSizer(wxHORIZONTAL);
-	StaticText10= new wxStaticText(this, wxID_ANY, _("Deviation"));
+	StaticText10= new wxStaticText(in, wxID_ANY, _("Deviation"));
 	StaticText10->SetFont(headingFont);
 	ResultSizer->Add(StaticText10, 0, wxALL|wxALIGN_CENTER_VERTICAL, gap);
-	StaticText11= new wxStaticText(this, wxID_ANY, _T("0.0"));
+	StaticText11= new wxStaticText(in, wxID_ANY, _T("0.0"));
 	// The result stands out: larger than the dialog's own text, whatever its size
 	StaticText11->SetFont(StaticText11->GetFont().Scaled(1.6f).Bold());
 	ResultSizer->Add(StaticText11, 0, wxALL|wxALIGN_CENTER_VERTICAL, gap);
-	ResultSizer->Add(new wxStaticText(this, wxID_ANY, degree), 0, wxTOP|wxBOTTOM|wxRIGHT|wxALIGN_CENTER_VERTICAL, gap);
+	ResultSizer->Add(new wxStaticText(in, wxID_ANY, degree), 0, wxTOP|wxBOTTOM|wxRIGHT|wxALIGN_CENTER_VERTICAL, gap);
 	MainSizer->Add(ResultSizer, 0, wxALL|wxALIGN_CENTER_HORIZONTAL, gap);
-	MainSizer->Add(new wxStaticLine(this), 0, wxLEFT|wxRIGHT|wxEXPAND, 2 * gap);
+	MainSizer->Add(new wxStaticLine(in), 0, wxLEFT|wxRIGHT|wxEXPAND, 2 * gap);
 
 	// Remarks, over the whole width
-	StaticText12 = new wxStaticText(this, wxID_ANY, _("Remarks"));
+	StaticText12 = new wxStaticText(in, wxID_ANY, _("Remarks"));
 	StaticText12->SetFont(headingFont);
 	MainSizer->Add(StaticText12, 0, wxLEFT|wxRIGHT|wxTOP, 2 * gap);
-	RemarksCtr = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE, wxTextValidator(wxFILTER_NONE, &Remarks_value));
+	RemarksCtr = new wxTextCtrl(in, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE, wxTextValidator(wxFILTER_NONE, &Remarks_value));
 	RemarksCtr->SetMinSize( wxSize(-1, 3 * GetCharHeight() + 2 * gap) );
 	MainSizer->Add(RemarksCtr, 1, wxALL|wxEXPAND, 2 * gap);
 
@@ -241,7 +307,9 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
 	StdDialogButtonSizer1->AddButton(HelpBtn);
 	StdDialogButtonSizer1->Realize();
 	// Help at the left, OK and Cancel at the right
+#ifndef OWN_TITLE_ROW
 	MainSizer->Add(StdDialogButtonSizer1, 0, wxALL|wxEXPAND, 2 * gap);
+#endif
 
 	// wxQt (Android) gives the date and time pickers almost no height: they
 	// showed as a thin line. Make them as high as the other fields.
@@ -249,10 +317,19 @@ BearingDlg::BearingDlg(wxWindow* parent, Meassurement* Mess, wxWindowID id,const
 	DPickerCtrl->SetMinSize(wxSize(wxMax(DPickerCtrl->GetBestSize().x, fieldWidth), wxMax(DPickerCtrl->GetBestSize().y, fieldHeight)));
 	TPickerCtrl->SetMinSize(wxSize(wxMax(TPickerCtrl->GetBestSize().x, fieldWidth), wxMax(TPickerCtrl->GetBestSize().y, fieldHeight)));
 
+#ifdef OWN_TITLE_ROW
+	in->SetSizer(MainSizer);
+	wxBoxSizer* Outer = new wxBoxSizer(wxVERTICAL);
+	Outer->Add(Page, 1, wxEXPAND);
+	Outer->Add(RowWithCorner(this, StdDialogButtonSizer1, 2 * gap, false), 0, wxEXPAND);
+	SetSizerWithHeader(this, Outer);
+	FitWithHeader(this, Page);
+#else
 	SetSizer(MainSizer);
 	MainSizer->Fit(this);
 	MainSizer->SetSizeHints(this);
 	Layout();
+#endif
     CopyMessObjToDlg();
     ShowHint();
     GPS_UpdateTime = 0;
@@ -429,7 +506,8 @@ void BearingDlg::UpdateDeviation()
     double tvalue, bvalue, vvalue, cvalue;
 
     if( ToNumber(TrueBearingCtrl, &tvalue) && ToNumber(CompassBearingCtrl, &bvalue)
-        && ToNumber(VariationCtrl, &vvalue) && ToNumber(CompassCourseCtrl, &cvalue) )
+        && ToNumber(VariationCtrl, &vvalue) && ToNumber(CompassCourseCtrl, &cvalue)
+        && IsDirection(tvalue) && IsDirection(bvalue) && IsDirection(cvalue) && IsVariation(vvalue) )
     {
         DEV_value = DeviationFrom( tvalue, CompassBearingFrom(bvalue, cvalue), vvalue );
         StaticText11->SetLabel( FromNumber(DEV_value) );
@@ -440,10 +518,7 @@ void BearingDlg::UpdateDeviation()
 
 double BearingDlg::DeviationFrom(double truebearing, double compassbearing, double variation)
 {
-    double dev = truebearing - compassbearing - variation;
-    while ( dev < -180 ) dev += 360;
-    while ( dev > 180 ) dev -= 360;
-    return dev;
+    return LimitTo180( truebearing - compassbearing - variation );
 }
 
 void BearingDlg::OnOKBtnClick(wxCommandEvent& event)
@@ -476,22 +551,31 @@ void BearingDlg::OnHelpBtnClick(wxCommandEvent& event)
     help.ShowModal();
 }
 
-// Nothing may be left empty
+// Nothing may be left empty or be out of range
 bool BearingDlg::CheckInput()
 {
     wxTextCtrl* fields[] = { CompassCourseCtrl, CompassBearingCtrl, TrueBearingCtrl, VariationCtrl };
     const wxString names[] = { _("Compass Course"), BearingChoice->GetStringSelection(), _("True Bearing"), _("Variation") };
-    wxString missing;
+    wxString missing, wrong;
     wxTextCtrl* first = NULL;
     double value;
     for ( int i = 0; i < 4; i++ )
     {
-        if ( ToNumber(fields[i], &value) ) continue;
+        const bool number = ToNumber(fields[i], &value);
+        const bool variation = fields[i] == VariationCtrl;
+        if ( number && (variation ? IsVariation(value) : IsDirection(value)) ) continue;
         if ( first == NULL ) first = fields[i];
-        missing += _T("\n- ") + names[i];
+        if ( number )
+            wrong += _T("\n- ") + names[i] + (variation ? _T(": -180 ... 180") : _T(": 0 ... 360"));
+        else
+            missing += _T("\n- ") + names[i];
     }
     if ( first == NULL ) return true;
-    wxMessageBox(_("Please fill in:") + missing, GetTitle(), wxOK|wxICON_INFORMATION, this);
+    wxString message;
+    if ( !missing.IsEmpty() ) message = _("Please fill in:") + missing;
+    if ( !missing.IsEmpty() && !wrong.IsEmpty() ) message += _T("\n\n");
+    if ( !wrong.IsEmpty() ) message += _("Error Values entered are not valid") + wrong;
+    wxMessageBox(message, GetTitle(), wxOK|wxICON_INFORMATION, this);
     first->SetFocus();
     return false;
 }
@@ -555,7 +639,7 @@ void BearingDlg::SetPositionFix(PlugIn_Position_Fix_Ex &pfix)
     if ( LiveUpdates && !UpdateFlag && VariationCtrl->GetValue().IsEmpty() )
         GetMessageVariation(localMesData->lat, localMesData->lon);
     // Without the WMM plugin, use the variation that OpenCPN has
-    if ( VariationCtrl->GetValue().IsEmpty() && !std::isnan(pfix.Var) && pfix.Var != 0.0 )
+    if ( VariationCtrl->GetValue().IsEmpty() && IsVariation(pfix.Var) && pfix.Var != 0.0 )
         SetVariation(pfix.Var);
    
     if ( UpdateFlag)        
@@ -613,6 +697,7 @@ void BearingDlg::SetSunBearing(wxDateTime t)
 
 void BearingDlg::SetNMEAHeading(double hd)
 {
+    if ( !IsDirection(hd) ) return;
     bool TempFlag = UpdateFlag;
     
     if ( UpdateFlag){        
@@ -635,7 +720,7 @@ void BearingDlg::SetMessageVariation(wxString &message_id, wxString &message_bod
 
 void BearingDlg::SetVariation(double variation)
 {
-    if ( !LiveUpdates || VariationEdited || fabs(variation) > 180.0 ) return;
+    if ( !LiveUpdates || VariationEdited || !IsVariation(variation) ) return;
     VariationCtrl->ChangeValue( FromNumber(variation) );
     UpdateDeviation();
 }
