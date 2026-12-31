@@ -209,6 +209,9 @@ bool deviation_pi::DeInit(void)
 #if DEVIATION_CAN_PRINT
     PrintOnExit();
 #endif
+#ifdef OWN_TITLE_ROW
+    android_dialog::ReleaseTouch();
+#endif
     return true;
 }
 
